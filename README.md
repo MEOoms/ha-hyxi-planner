@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.1, test)
+# HYXI Energieplanner (versie 0.1.1, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -77,6 +77,15 @@ Energie en andere) of `forecast`/`data`. Voor de Nord Pool-integratie uit Home
 Assistant zelf worden de prijzen via `nordpool.get_prices_for_date` opgehaald
 (in €/MWh). Zie de sensor **Status**: als er geen prijzen gevonden worden, staat
 dat in het attribuut *plan_fout*.
+
+### Aparte terugleverprijs
+
+Optioneel kies je in de stap Stroomprijzen een **Prijssensor teruglevering**: een
+sensor met de terugleverprijzen per kwartier of uur als attribuut, in dezelfde
+formaten als hierboven. De planner gebruikt dan die prijs plus de vaste
+vergoeding of kosten uit *Terugleveren: vaste vergoeding of kosten*. Hij plant
+niet verder vooruit dan de laatste bekende terugleverprijs. Zonder die sensor
+wordt de terugleverprijs berekend uit de inkoopsensor.
 
 ## Eerst testen
 

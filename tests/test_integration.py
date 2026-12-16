@@ -256,3 +256,51 @@ async def test_dashboard_entities_exist(hass: HomeAssistant, hyxi) -> None:
     ids = set(re.findall(r"\b(?:sensor|switch|binary_sensor|button)\.hyxi_energieplanner_\w+", text))
     missing = [i for i in ids if hass.states.get(i) is None]
     assert not missing, missing
+
+
+async def test_export_price_sensor_frank_format(hass: HomeAssistant, hyxi) -> None:
+    """Aparte terugleversensor in het Frank Energie-formaat (from/till/price)."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    hass.states.async_set(
+        "sensor.teruglevering", "0.01",
+        {
+            "unit_of_measurement": "€/kWh",
+            "prices": [
+                {"from": start + timedelta(hours=h), "till": start + timedelta(hours=h + 1), "price": 0.01 * h}
+                for h in range(12)
+            ],
+        },
+    )
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "export_price_sensor": "sensor.teruglevering", "export_offset": -0.02}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    plan = runtime.plan
+    assert plan.steps, runtime.plan_error
+    assert len(plan.steps) <= 12 * 4  # niet verder dan de terugleverprijzen
+    step = plan.step_at(start + timedelta(hours=5, minutes=5))
+    assert step.sell == pytest.approx(0.05 - 0.02)
+
+
+async def test_export_sensor_settable_in_options(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.states.async_set("sensor.teruglevering", "0.01", {"unit_of_measurement": "€/kWh"})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "prices"})
+    data = {k: entry.options[k] for k in ("price_sensor", "price_type", "price_unit", "supplier_markup", "energy_tax", "vat_pct", "export_factor", "export_offset")}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**data, "export_price_sensor": "sensor.teruglevering"}
+    )
+    await hass.async_block_till_done()
+    assert entry.options["export_price_sensor"] == "sensor.teruglevering"
+    # Weer leeg laten haalt hem weg.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "prices"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], data)
+    await hass.async_block_till_done()
+    assert "export_price_sensor" not in entry.options

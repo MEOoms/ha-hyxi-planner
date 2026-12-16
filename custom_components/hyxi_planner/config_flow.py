@@ -33,6 +33,7 @@ from .const import (
     CONF_ENERGY_TAX,
     CONF_EXPORT_FACTOR,
     CONF_EXPORT_OFFSET,
+    CONF_EXPORT_PRICE_SENSOR,
     CONF_FALLBACK_LOAD_W,
     CONF_GOAL,
     CONF_GRID_POWER,
@@ -78,7 +79,7 @@ from .prices import (
 )
 
 # Velden die leeg mogen blijven; leeg = de sleutel verwijderen.
-_OPTIONAL_ENTITY_KEYS = (CONF_LOAD_POWER, CONF_PV_FORECAST_ENTRIES)
+_OPTIONAL_ENTITY_KEYS = (CONF_LOAD_POWER, CONF_PV_FORECAST_ENTRIES, CONF_EXPORT_PRICE_SENSOR)
 
 
 def _num(
@@ -165,6 +166,9 @@ def prices_schema() -> vol.Schema:
             vol.Required(CONF_MARKUP): _num(-1, 1, "any", "€/kWh"),
             vol.Required(CONF_ENERGY_TAX): _num(0, 1, "any", "€/kWh"),
             vol.Required(CONF_VAT): _num(0, 50, 0.1, "%"),
+            vol.Optional(CONF_EXPORT_PRICE_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor")
+            ),
             vol.Required(CONF_EXPORT_FACTOR): _num(0, 2, 0.01),
             vol.Required(CONF_EXPORT_OFFSET): _num(-1, 1, "any", "€/kWh"),
         }

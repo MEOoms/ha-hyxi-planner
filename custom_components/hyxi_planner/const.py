@@ -27,6 +27,7 @@ CONF_PV_FORECAST_ENTRIES = "pv_forecast_entries"
 
 # ── Prijzen ───────────────────────────────────────────────────────────────
 CONF_PRICE_SENSOR = "price_sensor"
+CONF_EXPORT_PRICE_SENSOR = "export_price_sensor"
 CONF_PRICE_TYPE = "price_type"
 CONF_PRICE_UNIT = "price_unit"
 CONF_MARKUP = "supplier_markup"

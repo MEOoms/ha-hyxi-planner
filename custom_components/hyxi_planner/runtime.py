@@ -34,6 +34,7 @@ from .const import (
     CONF_ENERGY_TAX,
     CONF_EXPORT_FACTOR,
     CONF_EXPORT_OFFSET,
+    CONF_EXPORT_PRICE_SENSOR,
     CONF_FALLBACK_LOAD_W,
     CONF_GOAL,
     CONF_GRID_POWER,
@@ -191,11 +192,15 @@ class PlannerRuntime:
                 hass, self._on_tick, timedelta(seconds=int(self.opt(CONF_TICK_S)))
             )
         )
-        price_entity = self.opt(CONF_PRICE_SENSOR)
-        if price_entity:
+        price_entities = [
+            e
+            for e in (self.opt(CONF_PRICE_SENSOR), self.opt(CONF_EXPORT_PRICE_SENSOR))
+            if e
+        ]
+        if price_entities:
             self._unsubs.append(
                 async_track_state_change_event(
-                    hass, [price_entity], self._on_price_change
+                    hass, price_entities, self._on_price_change
                 )
             )
         grid_entity = self.opt(CONF_GRID_POWER)
@@ -240,10 +245,10 @@ class PlannerRuntime:
         if self._planning:
             return
         self._planning = True
+        self.plan_error = None
         try:
             plan = await self._async_build_plan()
             self.plan = plan
-            self.plan_error = None if plan.steps else self.plan_error
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOGGER.exception("Plannen mislukt")
             self.plan_error = str(err)
@@ -274,11 +279,23 @@ class PlannerRuntime:
                 return Plan(created=now)
             tariff = self._tariff(unit)
             starts = prices.slot_starts(points, now)[:max_slots]
+            export_points, export_unit = await self._async_export_points()
             price_of = {}
             for start in starts:
                 raw = prices.price_for_slot(points, start)
                 eur = prices.to_eur_per_kwh(raw, tariff.unit)
-                price_of[start] = prices.buy_and_sell(eur, tariff)
+                buy, sell = prices.buy_and_sell(eur, tariff)
+                if export_points:
+                    raw_export = prices.price_for_slot(export_points, start)
+                    if raw_export is None:
+                        # Planner rekent niet verder dan de terugleverprijzen.
+                        starts = starts[: starts.index(start)]
+                        break
+                    sell = (
+                        prices.to_eur_per_kwh(raw_export, export_unit)
+                        + tariff.export_offset
+                    )
+                price_of[start] = (buy, sell)
         if not starts:
             self.plan_error = "Geen kwartieren met een bekende prijs"
             return Plan(created=now)
@@ -354,6 +371,30 @@ class PlannerRuntime:
                 prices.unit_from_uom(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
                 or prices.UNIT_EUR_KWH
             )
+        return points, unit
+
+    async def _async_export_points(self) -> tuple[list[prices.PricePoint], str]:
+        """Terugleverprijzen uit een aparte sensor, als die is gekozen.
+
+        Aanname: de sensor geeft wat je per kWh teruglevering krijgt. De vaste
+        vergoeding of kosten uit de instellingen komt er nog bij.
+        """
+        entity_id = self.opt(CONF_EXPORT_PRICE_SENSOR)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is None:
+            if entity_id:
+                self.plan_error = "Terugleverprijssensor heeft geen waarde"
+            return [], prices.UNIT_EUR_KWH
+        points = prices.points_from_attributes(state.attributes)
+        if not points:
+            self.plan_error = (
+                "Geen prijslijst in de terugleverprijssensor; "
+                "terugleverprijs berekend uit de inkoopsensor"
+            )
+        unit = (
+            prices.unit_from_uom(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
+            or prices.UNIT_EUR_KWH
+        )
         return points, unit
 
     async def _async_nordpool_points(self, entry_id: str) -> list[prices.PricePoint]:
