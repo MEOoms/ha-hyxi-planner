@@ -1,0 +1,258 @@
+"""Tests met een echte Home Assistant-testinstantie."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.hyxi_planner.const import DOMAIN
+
+PRICE = "sensor.prijs"
+SOC = "sensor.hyxi_soc"
+GRID = "sensor.p1_vermogen"
+
+
+def _price_attrs(now):
+    start = now.replace(minute=0, second=0, microsecond=0)
+    raw = []
+    for h in range(24):
+        value = 0.05 if h < 3 else 0.40
+        raw.append(
+            {
+                "start": (start + timedelta(hours=h)).isoformat(),
+                "end": (start + timedelta(hours=h + 1)).isoformat(),
+                "value": value,
+            }
+        )
+    return {"raw_today": raw, "unit_of_measurement": "EUR/kWh"}
+
+
+@pytest.fixture
+async def hyxi(hass: HomeAssistant):
+    """Een nep-HYXI: config entry, apparaat en set_battery_mode-actie."""
+    entry = MockConfigEntry(domain="hyxi_cloud", title="HYXI Modbus")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("hyxi_cloud", "SN1")}, name="HYXI"
+    )
+    calls: list[ServiceCall] = []
+
+    async def _handler(call: ServiceCall) -> None:
+        calls.append(call)
+
+    hass.services.async_register("hyxi_cloud", "set_battery_mode", _handler)
+    hass.states.async_set(SOC, "30", {"unit_of_measurement": "%", "device_class": "battery"})
+    hass.states.async_set(GRID, "500", {"unit_of_measurement": "W", "device_class": "power"})
+    hass.states.async_set(PRICE, "0.05", _price_attrs(dt_util.utcnow()))
+    return device, calls
+
+
+async def _run_wizard(hass, device_id):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"goal": "cost", "reserve_pct": 20}
+    )
+    assert result["step_id"] == "battery"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "hyxi_device": device_id,
+            "soc_sensor": SOC,
+            "capacity_wh": 20000,
+            "max_charge_w": 5000,
+            "max_discharge_w": 5000,
+            "soc_min": 10,
+            "soc_max": 100,
+        },
+    )
+    assert result["step_id"] == "sensors"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"grid_power": GRID}
+    )
+    assert result["step_id"] == "prices"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "price_sensor": PRICE,
+            "price_type": "all_in",
+            "price_unit": "auto",
+            "supplier_markup": 0.02,
+            "energy_tax": 0.1,
+            "vat_pct": 21,
+            "export_factor": 1.0,
+            "export_offset": 0.0,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    return result["result"]
+
+
+async def test_wizard_requires_hyxi(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "hyxi_missing"
+
+
+async def test_wizard_and_plan(hass: HomeAssistant, hyxi) -> None:
+    device, calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    assert entry.options["price_sensor"] == PRICE
+    assert entry.options["reserve_pct"] == 20
+    await hass.async_block_till_done()
+
+    runtime = entry.runtime_data
+    assert runtime.plan is not None and runtime.plan.steps, runtime.plan_error
+    # Goedkope eerste uren: laden uit het net.
+    assert runtime.plan.steps[0].action == "laden_uit_net"
+
+    # Standaard: planner uit, testmodus aan.
+    assert hass.states.get("switch.hyxi_energieplanner_planner_actief").state == "off"
+    assert hass.states.get("switch.hyxi_energieplanner_testmodus").state == "on"
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.hyxi_energieplanner_planner_actief"},
+        blocking=True,
+    )
+    assert hass.states.get("sensor.hyxi_energieplanner_status").state == "testmodus"
+    assert calls == []  # testmodus stuurt niets
+    assert hass.states.get("sensor.hyxi_energieplanner_huidige_actie").state.startswith("charge")
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.hyxi_energieplanner_testmodus"},
+        blocking=True,
+    )
+    assert calls, "verwacht een commando zodra de testmodus uit staat"
+    assert calls[-1].data["mode"] == "charge"
+    assert calls[-1].data["power"] > 0
+    assert hass.states.get("sensor.hyxi_energieplanner_status").state == "actief"
+
+    # Zelfde kwartier, zelfde commando: niet opnieuw sturen.
+    count = len(calls)
+    await runtime.async_tick()
+    assert len(calls) == count
+
+    # Uitzetten geeft de batterij terug aan de omvormer.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.hyxi_energieplanner_planner_actief"},
+        blocking=True,
+    )
+    assert calls[-1].data["mode"] == "self_consume"
+
+
+async def test_stale_soc_falls_back(hass: HomeAssistant, hyxi) -> None:
+    device, calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    runtime = entry.runtime_data
+    runtime.enabled = True
+    runtime.dry_run = False
+    hass.states.async_set(SOC, "unavailable")
+    await runtime.async_tick()
+    assert runtime.status == "data_verouderd"
+    assert calls[-1].data["mode"] == "self_consume"
+
+
+async def test_conflict_with_hyxi_energy_manager(hass: HomeAssistant, hyxi) -> None:
+    from homeassistant.exceptions import ServiceValidationError
+
+    device, _calls = hyxi
+
+    async def _refuse(call: ServiceCall) -> None:
+        raise ServiceValidationError("The Energy Manager is managing SN1. Turn it off")
+
+    entry = await _run_wizard(hass, device.id)
+    hass.services.async_register("hyxi_cloud", "set_battery_mode", _refuse)
+    runtime = entry.runtime_data
+    runtime.enabled = True
+    runtime.dry_run = False
+    await runtime.async_tick()
+    assert runtime.status == "hyxi_energy_manager_actief"
+
+
+async def test_options_change_sensors(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.states.async_set("sensor.ander_net", "0", {"unit_of_measurement": "kW", "device_class": "power"})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "sensors"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"grid_power": "sensor.ander_net"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["grid_power"] == "sensor.ander_net"
+    assert entry.options["price_sensor"] == PRICE  # rest blijft staan
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "advanced"}
+    )
+    assert result["step_id"] == "advanced"
+
+
+async def test_p1_regulation(hass: HomeAssistant, hyxi) -> None:
+    device, calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "self_use_mode": "p1", "goal": "self_consumption"}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    runtime.enabled = True
+    runtime.dry_run = False
+    hass.states.async_set(SOC, "60", {"unit_of_measurement": "%"})
+    hass.states.async_set(GRID, "1000", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    await runtime.async_tick()
+    assert calls[-1].data["mode"] == "discharge"
+    assert calls[-1].data["power"] == 800
+
+
+
+async def test_load_history_query_runs(hass: HomeAssistant, hyxi, caplog) -> None:
+    """De recorder-query voor de verbruiksgeschiedenis werkt (ook zonder data)."""
+    device, _calls = hyxi
+    hass.states.async_set(
+        "sensor.huis", "650",
+        {"unit_of_measurement": "W", "device_class": "power", "state_class": "measurement"},
+    )
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "load_power": "sensor.huis"}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    assert "niet leesbaar" not in caplog.text
+    assert runtime.plan.steps
+    assert runtime.plan.steps[0].load_w == 400  # nog geen geschiedenis: vast verbruik
+
+
+async def test_dashboard_entities_exist(hass: HomeAssistant, hyxi) -> None:
+    """Alle entiteiten uit het voorbeelddashboard bestaan."""
+    import re
+    from pathlib import Path
+
+    device, _calls = hyxi
+    await _run_wizard(hass, device.id)
+    text = (Path(__file__).parents[1] / "dashboard" / "hyxi_planner_dashboard.yaml").read_text()
+    ids = set(re.findall(r"\b(?:sensor|switch|binary_sensor|button)\.hyxi_energieplanner_\w+", text))
+    missing = [i for i in ids if hass.states.get(i) is None]
+    assert not missing, missing

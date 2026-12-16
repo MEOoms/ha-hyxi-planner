@@ -1,0 +1,125 @@
+# HYXI Energieplanner (versie 0.1, test)
+
+Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
+stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
+de actie `hyxi_cloud.set_battery_mode` van de integratie
+[ha-hyxi-cloud](https://github.com/Veldkornet/ha-hyxi-cloud). De HYXI-integratie
+blijft dus de enige die met de omvormer praat.
+
+**Status:** eerste testversie. De code is getest met een Home Assistant-testomgeving
+(2026.10.4), niet op een echte HYXI. Gebruik eerst de testmodus.
+
+## Wat hij doet
+
+- **Plannen**: elk kwartier, en direct als er nieuwe prijzen zijn, berekent hij de
+  goedkoopste route voor de batterij tot de laatste bekende prijs (maximaal 36 uur,
+  instelbaar). Daarbij telt hij mee: inkoop- en terugleverprijs, laad- en
+  ontlaadrendement, slijtagekosten, je backup-reserve en de vermogensgrenzen.
+- **Uitvoeren**: elke 15 seconden kiest hij een van vier acties en stuurt die naar
+  de HYXI, alleen als er iets verandert:
+  - *Laden uit net*: in goedkope kwartieren.
+  - *Ontladen naar net*: in dure kwartieren, als terugleveren loont.
+  - *Vasthouden*: de batterij doet niets en bewaart haar energie voor later.
+    Bij onverwacht zonne-overschot wordt het overschot toch opgeslagen.
+  - *Eigen verbruik*: de batterij volgt het huis.
+- **Veilig terugvallen**: geen plan, geen SOC of verouderde data betekent eigen
+  verbruik. Onder de reserve ontlaadt hij nooit. Uitzetten geeft de batterij
+  terug aan de omvormer.
+
+## Installeren
+
+1. Zorg dat de HYXI-integratie lokaal via Modbus werkt, met **Enable Device
+   Control & Protection** aan.
+2. Zet de **Energy Manager van de HYXI-integratie uit** (schakelaar op het
+   apparaat *Energy Manager*). Anders weigert de HYXI-integratie onze commando's.
+   De status toont dan *HYXI Energy Manager staat aan*.
+3. Kopieer de map `custom_components/hyxi_planner` naar de map
+   `custom_components` van je Home Assistant en herstart.
+4. **Instellingen > Apparaten en diensten > Integratie toevoegen > HYXI
+   Energieplanner** en loop de wizard door.
+
+Alles uit de wizard pas je later aan via **Configureren** op de integratie. Daar
+staat ook **Geavanceerd** voor de fijnafstelling.
+
+## De wizard
+
+| Stap | Wat je invult |
+| :--- | :--- |
+| Doel | Kosten besparen, of zo veel mogelijk eigen verbruik. Optioneel een backup-reserve in %. |
+| Batterij | HYXI-omvormer, SOC-sensor (wordt herkend), bruikbare capaciteit, maximaal laad- en ontlaadvermogen, SOC-grenzen. |
+| Sensoren | Netvermogen (P1), huisverbruik en zonneprognose. Waar mogelijk ingevuld vanuit het Energy-dashboard. |
+| Prijzen | Prijssensor, of die de kale of de all-in prijs geeft, opslag, energiebelasting, btw en de terugleverregeling. |
+
+### Huisverbruik in jouw opstelling
+
+Het huis en de SolarEdge hangen samen op de backup-uitgang van de HYXI. Het
+vermogen op die uitgang is dan *verbruik min SolarEdge*. Het echte verbruik is dus
+dat vermogen plus de productie van de SolarEdge. Een voorbeeld van een
+template-sensor (Instellingen > Apparaten en diensten > Helpers > Template >
+Sensor):
+
+```jinja
+{{ states('sensor.VERVANG_hyxi_backup_vermogen') | float(0)
+   + states('sensor.VERVANG_solaredge_ac_vermogen') | float(0) }}
+```
+
+Eenheid W, apparaatklasse *Vermogen*, toestandsklasse *Meting*. **Controleer het
+teken**: 's nachts (SolarEdge op 0) moet de sensor gelijk zijn aan je
+huisverbruik en positief zijn. De planner leert het verbruik per weekdag en uur
+uit de geschiedenis van deze sensor, dus die moet een paar dagen lopen voordat de
+prognose goed is. Tot die tijd rekent hij met een vast verbruik (standaard 400 W).
+
+### Prijssensor
+
+Herkend worden sensoren met de prijzen als attribuut `raw_today`/`raw_tomorrow`
+(Nord Pool custom), `prices_today`/`prices_tomorrow`/`prices` (ENTSO-e, Frank
+Energie en andere) of `forecast`/`data`. Voor de Nord Pool-integratie uit Home
+Assistant zelf worden de prijzen via `nordpool.get_prices_for_date` opgehaald
+(in €/MWh). Zie de sensor **Status**: als er geen prijzen gevonden worden, staat
+dat in het attribuut *plan_fout*.
+
+## Eerst testen
+
+1. Laat **Testmodus** aan (standaard) en zet **Planner actief** aan.
+2. Kijk een dag mee: **Huidige actie** laat zien wat hij zou sturen, **Plan** en
+   het dashboard laten de komende kwartieren zien.
+3. Test of de eigen-verbruiksmodus van de HYXI werkt: druk in de
+   HYXI-integratie op *Self-Consume* en kijk of het netvermogen naar ongeveer 0
+   gaat als het huis verbruikt. Zo niet, zet dan bij **Geavanceerd** *Eigen
+   verbruik regelen door* op *Deze integratie via P1*.
+4. Zet daarna **Testmodus** uit. Volg de eerste dagen **Wijkt af van plan**.
+
+## Dashboard
+
+`dashboard/hyxi_planner_dashboard.yaml` is een dashboard met alleen standaardkaarten:
+een overzicht (werkt hij, wat doet hij, plan voor de komende kwartieren, SOC echt
+tegen gepland) en een apart tabblad voor de bediening.
+
+## Aannames en wat nog niet getest is
+
+- De commando's lopen via `hyxi_cloud.set_battery_mode` (versie 1.7.x). Laden en
+  ontladen zetten een vast vermogen. *Eigen verbruik* zet de omvormer terug in
+  zijn eigen modus.
+- De zonneprognose gebruikt dezelfde bron als het Energy-dashboard. Aanname: elke
+  tijd in de prognose is het begin van een periode. Getest is alleen dat een lege
+  prognose werkt. Een echte Forecast.Solar- of Solcast-prognose is nog niet getest.
+- De prijsformaten zijn getest met voorbeelddata, niet met jouw echte sensor. De
+  route via de Nord Pool-integratie van Home Assistant zelf is nog niet getest.
+- Terugleveren: je krijgt *factor × kale prijs + vaste vergoeding*, zonder
+  belasting en btw. Klopt dat niet met je contract, laat het weten.
+- Restwaarde: energie die aan het eind van de planhorizon nog in de batterij zit,
+  telt mee voor 90 % van de gemiddelde inkoopprijs (na ontlaadverlies en
+  slijtage).
+
+## Volgende versies
+
+- **0.2**: gerealiseerde besparing per dag ten opzichte van geen batterij.
+- **0.3**: uitstelbare lasten (schakelaar, vermogen, duur, uiterste eindtijd) en
+  het afknijpen van de SolarEdge bij negatieve prijzen.
+
+## Tests
+
+```
+pip install pytest-homeassistant-custom-component
+pytest
+```

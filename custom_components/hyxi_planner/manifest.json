@@ -1,0 +1,14 @@
+{
+  "domain": "hyxi_planner",
+  "name": "HYXI Energieplanner",
+  "after_dependencies": ["hyxi_cloud", "nordpool"],
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["energy", "recorder"],
+  "documentation": "https://github.com/MEOoms/hyxi-planner",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

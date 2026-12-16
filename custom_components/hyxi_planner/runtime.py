@@ -1,0 +1,615 @@
+"""Runtime: maakt het plan en voert het uit via hyxi_cloud.set_battery_mode."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import deque
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfPower
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import PowerConverter
+
+from . import forecast, prices
+from .const import (
+    CONF_ALLOW_EXPORT_DISCHARGE,
+    CONF_CAPACITY_WH,
+    CONF_CHARGE_EFF,
+    CONF_DEADBAND_W,
+    CONF_DISCHARGE_EFF,
+    CONF_ENERGY_TAX,
+    CONF_EXPORT_FACTOR,
+    CONF_EXPORT_OFFSET,
+    CONF_FALLBACK_LOAD_W,
+    CONF_GOAL,
+    CONF_GRID_POWER,
+    CONF_HORIZON_H,
+    CONF_HYXI_DEVICE,
+    CONF_INVERT_GRID,
+    CONF_LOAD_POWER,
+    CONF_LOAD_WEEKS,
+    CONF_MARKUP,
+    CONF_MAX_CHARGE_W,
+    CONF_MAX_DISCHARGE_W,
+    CONF_MAX_IMPORT_W,
+    CONF_MODE_COOLDOWN_S,
+    CONF_POWER_THRESHOLD_W,
+    CONF_PRICE_SENSOR,
+    CONF_PRICE_TYPE,
+    CONF_PRICE_UNIT,
+    CONF_PV_FORECAST_ENTRIES,
+    CONF_RESERVE_PCT,
+    CONF_SELF_USE_MODE,
+    CONF_SOC_MAX,
+    CONF_SOC_MIN,
+    CONF_SOC_SENSOR,
+    CONF_TICK_S,
+    CONF_VAT,
+    CONF_WEAR_COST,
+    DEFAULTS,
+    GOAL_SELF_CONSUMPTION,
+    HYXI_DOMAIN,
+    MODE_CHARGE,
+    MODE_DISCHARGE,
+    MODE_IDLE,
+    MODE_SELF_CONSUME,
+    PRICE_UNIT_AUTO,
+    SELF_USE_P1,
+    SIGNAL_UPDATE,
+    STALE_AFTER_S,
+    STATUS_ACTIVE,
+    STATUS_CONFLICT,
+    STATUS_DRY_RUN,
+    STATUS_ERROR,
+    STATUS_NO_PLAN,
+    STATUS_OFF,
+    STATUS_STALE,
+)
+from .planner import (
+    ACTION_CHARGE_GRID,
+    ACTION_DISCHARGE_EXPORT,
+    ACTION_HOLD,
+    SLOT_MINUTES,
+    BatteryParams,
+    Plan,
+    PlanStep,
+    SlotInput,
+    make_plan,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+# Vermogensregeling op P1: welk deel van de afwijking per stap wordt bijgestuurd.
+_P1_GAIN = 0.8
+# Venster voor het gemiddelde van de netmeter (s).
+_P1_WINDOW_S = 30
+# Verbruiksprofiel opnieuw opbouwen na zoveel tijd.
+_PROFILE_MAX_AGE = timedelta(hours=6)
+
+
+@dataclass
+class Command:
+    """Een commando voor de batterij."""
+
+    mode: str
+    power: int | None = None
+    reason: str = ""
+
+    def label(self) -> str:
+        if self.power:
+            return f"{self.mode} @ {self.power} W"
+        return self.mode
+
+
+def _state_float(state: State | None) -> float | None:
+    if state is None or state.state in ("unknown", "unavailable", ""):
+        return None
+    try:
+        return float(state.state)
+    except ValueError:
+        return None
+
+
+def _power_w(state: State | None) -> float | None:
+    """Vermogen in W, ongeacht de eenheid van de sensor."""
+    value = _state_float(state)
+    if value is None or state is None:
+        return None
+    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if unit in PowerConverter.VALID_UNITS and unit != UnitOfPower.WATT:
+        value = PowerConverter.convert(value, unit, UnitOfPower.WATT)
+    return value
+
+
+class PlannerRuntime:
+    """Alles wat de integratie tijdens het draaien doet."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.plan: Plan | None = None
+        self.plan_error: str | None = None
+        self.status: str = STATUS_OFF
+        self.status_detail: str = ""
+        self.enabled: bool = False
+        self.dry_run: bool = True
+        self.desired: Command | None = None
+        self.last_sent: Command | None = None
+        self.last_sent_at: datetime | None = None
+        self.last_error: str | None = None
+        self.price_now: tuple[float, float] | None = None
+        self._last_mode_change = -1e9
+        self._last_power_change = -1e9
+        self._p1: deque[tuple[float, float]] = deque()
+        self._setpoint_w = 0.0  # P1-regeling: + ontladen, - laden
+        self._profile: forecast.LoadProfile | None = None
+        self._profile_built: datetime | None = None
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._planning = False
+        self._conflict_logged = False
+
+    # ── Instellingen ──────────────────────────────────────────────────────
+
+    def opt(self, key: str) -> Any:
+        """Een instelling, of de standaardwaarde."""
+        value = self.entry.options.get(key)
+        return DEFAULTS.get(key) if value is None else value
+
+    @property
+    def signal(self) -> str:
+        return SIGNAL_UPDATE.format(self.entry.entry_id)
+
+    @callback
+    def notify(self) -> None:
+        async_dispatcher_send(self.hass, self.signal)
+
+    # ── Levenscyclus ──────────────────────────────────────────────────────
+
+    async def async_start(self) -> None:
+        hass = self.hass
+        self._unsubs.append(
+            async_track_time_change(
+                hass, self._on_replan_time, minute=[0, 15, 30, 45], second=5
+            )
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                hass, self._on_tick, timedelta(seconds=int(self.opt(CONF_TICK_S)))
+            )
+        )
+        price_entity = self.opt(CONF_PRICE_SENSOR)
+        if price_entity:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    hass, [price_entity], self._on_price_change
+                )
+            )
+        grid_entity = self.opt(CONF_GRID_POWER)
+        if grid_entity:
+            self._unsubs.append(
+                async_track_state_change_event(hass, [grid_entity], self._on_grid)
+            )
+        hass.async_create_task(self.async_replan())
+        # Bij het opstarten van HA zijn niet alle sensoren direct beschikbaar.
+        self._unsubs.append(async_at_started(hass, self._on_started))
+
+    async def _on_started(self, _hass: HomeAssistant) -> None:
+        await self.async_replan()
+
+    async def async_stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        await self.async_release()
+
+    async def async_release(self) -> None:
+        """Geef de batterij terug aan de omvormer (eigen verbruik)."""
+        if self.last_sent is not None and not self.dry_run:
+            await self._send(Command(MODE_SELF_CONSUME, reason="planner gestopt"))
+        self.last_sent = None
+
+    # ── Plannen ───────────────────────────────────────────────────────────
+
+    @callback
+    def _on_replan_time(self, _now: datetime) -> None:
+        self.hass.async_create_task(self.async_replan())
+
+    @callback
+    def _on_price_change(self, event) -> None:
+        old = event.data.get("old_state")
+        new = event.data.get("new_state")
+        if old is None or new is None or old.attributes != new.attributes:
+            self.hass.async_create_task(self.async_replan())
+
+    async def async_replan(self) -> None:
+        """Maak een nieuw plan."""
+        if self._planning:
+            return
+        self._planning = True
+        try:
+            plan = await self._async_build_plan()
+            self.plan = plan
+            self.plan_error = None if plan.steps else self.plan_error
+        except Exception as err:  # pylint: disable=broad-exception-caught
+            _LOGGER.exception("Plannen mislukt")
+            self.plan_error = str(err)
+        finally:
+            self._planning = False
+        self.notify()
+
+    async def _async_build_plan(self) -> Plan:
+        now = dt_util.utcnow()
+        soc = _state_float(self.hass.states.get(self.opt(CONF_SOC_SENSOR)))
+        if soc is None:
+            self.plan_error = "SOC-sensor heeft geen waarde"
+            return Plan(created=now)
+
+        goal = self.opt(CONF_GOAL)
+        max_slots = int(float(self.opt(CONF_HORIZON_H)) * 60 / SLOT_MINUTES)
+
+        if goal == GOAL_SELF_CONSUMPTION:
+            first = now.replace(
+                minute=now.minute - now.minute % SLOT_MINUTES, second=0, microsecond=0
+            )
+            starts = [first + timedelta(minutes=SLOT_MINUTES * k) for k in range(max_slots)]
+            price_of = {s: (1.0, 0.0) for s in starts}
+        else:
+            points, unit = await self._async_price_points()
+            if not points:
+                self.plan_error = "Geen prijzen gevonden in de prijssensor"
+                return Plan(created=now)
+            tariff = self._tariff(unit)
+            starts = prices.slot_starts(points, now)[:max_slots]
+            price_of = {}
+            for start in starts:
+                raw = prices.price_for_slot(points, start)
+                eur = prices.to_eur_per_kwh(raw, tariff.unit)
+                price_of[start] = prices.buy_and_sell(eur, tariff)
+        if not starts:
+            self.plan_error = "Geen kwartieren met een bekende prijs"
+            return Plan(created=now)
+
+        profile = await self._async_profile()
+        periods = await forecast.async_get_pv_periods(
+            self.hass, list(self.opt(CONF_PV_FORECAST_ENTRIES) or [])
+        )
+        slots = [
+            SlotInput(
+                start=start,
+                buy=price_of[start][0],
+                sell=price_of[start][1],
+                load_w=profile.load_for(start + timedelta(minutes=SLOT_MINUTES / 2)),
+                pv_w=forecast.pv_for_slot(periods, start),
+            )
+            for start in starts
+        ]
+        params = self._battery_params()
+        return await self.hass.async_add_executor_job(
+            make_plan, slots, params, soc, now
+        )
+
+    def _battery_params(self) -> BatteryParams:
+        goal = self.opt(CONF_GOAL)
+        max_import = float(self.opt(CONF_MAX_IMPORT_W) or 0)
+        return BatteryParams(
+            capacity_wh=float(self.opt(CONF_CAPACITY_WH)),
+            soc_min_pct=float(self.opt(CONF_SOC_MIN)),
+            soc_max_pct=float(self.opt(CONF_SOC_MAX)),
+            max_charge_w=float(self.opt(CONF_MAX_CHARGE_W)),
+            max_discharge_w=float(self.opt(CONF_MAX_DISCHARGE_W)),
+            charge_efficiency=float(self.opt(CONF_CHARGE_EFF)) / 100,
+            discharge_efficiency=float(self.opt(CONF_DISCHARGE_EFF)) / 100,
+            wear_cost_per_kwh=0.0
+            if goal == GOAL_SELF_CONSUMPTION
+            else float(self.opt(CONF_WEAR_COST)),
+            reserve_pct=float(self.opt(CONF_RESERVE_PCT)),
+            allow_grid_charge=goal != GOAL_SELF_CONSUMPTION,
+            allow_export_discharge=goal != GOAL_SELF_CONSUMPTION
+            and bool(self.opt(CONF_ALLOW_EXPORT_DISCHARGE)),
+            max_import_w=max_import if max_import > 0 else None,
+        )
+
+    def _tariff(self, unit: str) -> prices.TariffSettings:
+        return prices.TariffSettings(
+            price_type=self.opt(CONF_PRICE_TYPE),
+            unit=unit,
+            supplier_markup=float(self.opt(CONF_MARKUP)),
+            energy_tax=float(self.opt(CONF_ENERGY_TAX)),
+            vat_pct=float(self.opt(CONF_VAT)),
+            export_factor=float(self.opt(CONF_EXPORT_FACTOR)),
+            export_offset=float(self.opt(CONF_EXPORT_OFFSET)),
+        )
+
+    async def _async_price_points(self) -> tuple[list[prices.PricePoint], str]:
+        """Prijspunten en hun eenheid."""
+        entity_id = self.opt(CONF_PRICE_SENSOR)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is None:
+            return [], prices.UNIT_EUR_KWH
+        unit_opt = self.opt(CONF_PRICE_UNIT)
+        reg = er.async_get(self.hass).async_get(entity_id)
+        if reg is not None and reg.platform == "nordpool" and reg.config_entry_id:
+            points = await self._async_nordpool_points(reg.config_entry_id)
+            if points:
+                unit = unit_opt if unit_opt != PRICE_UNIT_AUTO else prices.UNIT_EUR_MWH
+                return points, unit
+        points = prices.points_from_attributes(state.attributes)
+        unit = unit_opt
+        if unit == PRICE_UNIT_AUTO:
+            unit = (
+                prices.unit_from_uom(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
+                or prices.UNIT_EUR_KWH
+            )
+        return points, unit
+
+    async def _async_nordpool_points(self, entry_id: str) -> list[prices.PricePoint]:
+        """Prijzen van vandaag en morgen via nordpool.get_prices_for_date (EUR/MWh)."""
+        points: list[prices.PricePoint] = []
+        today = dt_util.now().date()
+        for day in (today, today + timedelta(days=1)):
+            try:
+                response = await self.hass.services.async_call(
+                    "nordpool",
+                    "get_prices_for_date",
+                    {"config_entry": entry_id, "date": day.isoformat()},
+                    blocking=True,
+                    return_response=True,
+                )
+            except HomeAssistantError as err:
+                _LOGGER.debug("Nord Pool-prijzen voor %s niet beschikbaar: %s", day, err)
+                continue
+            if not isinstance(response, dict) or not response:
+                continue
+            area_prices = next(iter(response.values()))
+            if isinstance(area_prices, list):
+                points.extend(prices.points_from_list(area_prices))
+        return sorted(points, key=lambda p: p.start)
+
+    async def _async_profile(self) -> forecast.LoadProfile:
+        now = dt_util.utcnow()
+        if (
+            self._profile is None
+            or self._profile_built is None
+            or now - self._profile_built > _PROFILE_MAX_AGE
+        ):
+            load_entity = self.opt(CONF_LOAD_POWER)
+            fallback = float(self.opt(CONF_FALLBACK_LOAD_W))
+            if load_entity:
+                self._profile = await forecast.async_build_load_profile(
+                    self.hass, load_entity, int(self.opt(CONF_LOAD_WEEKS)), fallback
+                )
+            else:
+                self._profile = forecast.LoadProfile(fallback)
+            self._profile_built = now
+        return self._profile
+
+    @property
+    def profile_samples(self) -> int:
+        return self._profile.samples if self._profile else 0
+
+    # ── Uitvoeren ─────────────────────────────────────────────────────────
+
+    @callback
+    def _on_grid(self, event) -> None:
+        value = _power_w(event.data.get("new_state"))
+        if value is None:
+            return
+        if self.opt(CONF_INVERT_GRID):
+            value = -value
+        now = time.monotonic()
+        self._p1.append((now, value))
+        while self._p1 and self._p1[0][0] < now - _P1_WINDOW_S:
+            self._p1.popleft()
+
+    def grid_avg_w(self) -> float | None:
+        """Gemiddelde netafname (W) over het laatste halve minuut, + is afname."""
+        now = time.monotonic()
+        recent = [v for t, v in self._p1 if t >= now - _P1_WINDOW_S]
+        if recent:
+            return sum(recent) / len(recent)
+        value = _power_w(self.hass.states.get(self.opt(CONF_GRID_POWER)))
+        if value is None:
+            return None
+        return -value if self.opt(CONF_INVERT_GRID) else value
+
+    def soc(self) -> float | None:
+        state = self.hass.states.get(self.opt(CONF_SOC_SENSOR))
+        value = _state_float(state)
+        if value is None or state is None:
+            return None
+        age = (dt_util.utcnow() - state.last_reported).total_seconds()
+        return None if age > STALE_AFTER_S else value
+
+    def current_step(self) -> PlanStep | None:
+        return self.plan.step_at(dt_util.utcnow()) if self.plan else None
+
+    def planned_soc_now(self) -> float | None:
+        """Geplande SOC op dit moment, lineair binnen het kwartier."""
+        step = self.current_step()
+        if step is None:
+            return None
+        frac = (dt_util.utcnow() - step.start).total_seconds() / (SLOT_MINUTES * 60)
+        frac = min(max(frac, 0.0), 1.0)
+        return step.soc_start_pct + (step.soc_end_pct - step.soc_start_pct) * frac
+
+    @callback
+    def _on_tick(self, _now: datetime) -> None:
+        self.hass.async_create_task(self.async_tick())
+
+    async def async_tick(self) -> None:
+        """Bepaal wat de batterij nu moet doen en stuur het (eens per tick)."""
+        if not self.enabled:
+            self.status = STATUS_OFF
+            self.desired = None
+            self.notify()
+            return
+
+        command, status, detail = self._decide()
+        if not command.reason.startswith("eigen verbruik (P1"):
+            # De P1-regeling begint opnieuw zodra iets anders stuurt.
+            self._setpoint_w = 0.0
+        self.desired = command
+        self.status = STATUS_DRY_RUN if self.dry_run and status == STATUS_ACTIVE else status
+        self.status_detail = detail
+        step = self.current_step()
+        self.price_now = (step.buy, step.sell) if step else None
+
+        if not self.dry_run and self._should_send(command):
+            await self._send(command)
+        self.notify()
+
+    def _decide(self) -> tuple[Command, str, str]:
+        """(commando, status, uitleg). Valt altijd terug op eigen verbruik."""
+        soc = self.soc()
+        if soc is None:
+            return (
+                Command(MODE_SELF_CONSUME, reason="geen SOC"),
+                STATUS_STALE,
+                "SOC-sensor geeft geen (recente) waarde",
+            )
+        step = self.current_step()
+        if step is None:
+            return (
+                Command(MODE_SELF_CONSUME, reason="geen plan"),
+                STATUS_NO_PLAN,
+                self.plan_error or "Geen plan voor dit kwartier",
+            )
+
+        floor = max(float(self.opt(CONF_SOC_MIN)), float(self.opt(CONF_RESERVE_PCT)))
+        ceil = float(self.opt(CONF_SOC_MAX))
+        grid = self.grid_avg_w()
+        deadband = float(self.opt(CONF_DEADBAND_W))
+
+        if step.action == ACTION_CHARGE_GRID:
+            if soc >= ceil:
+                return Command(MODE_IDLE, reason="vol"), STATUS_ACTIVE, "Batterij vol"
+            return (
+                Command(MODE_CHARGE, int(round(step.battery_w)), "plan: laden uit net"),
+                STATUS_ACTIVE,
+                "Laden uit het net (goedkoop kwartier)",
+            )
+        if step.action == ACTION_DISCHARGE_EXPORT:
+            if soc <= floor:
+                return Command(MODE_IDLE, reason="vloer"), STATUS_ACTIVE, "Reserve bereikt"
+            return (
+                Command(
+                    MODE_DISCHARGE, int(round(-step.battery_w)), "plan: ontladen naar net"
+                ),
+                STATUS_ACTIVE,
+                "Ontladen naar het net (duur kwartier)",
+            )
+        if step.action == ACTION_HOLD:
+            intentional_export = step.grid_w < -deadband
+            if (
+                not intentional_export
+                and grid is not None
+                and grid < -deadband
+                and soc < ceil
+            ):
+                return (
+                    self._self_use(soc, floor, ceil, grid, deadband),
+                    STATUS_ACTIVE,
+                    "Onverwacht zonne-overschot: opslaan",
+                )
+            return (
+                Command(MODE_IDLE, reason="plan: vasthouden"),
+                STATUS_ACTIVE,
+                "Energie vasthouden voor een duurder moment",
+            )
+        return (
+            self._self_use(soc, floor, ceil, grid, deadband),
+            STATUS_ACTIVE,
+            "Eigen verbruik",
+        )
+
+    def _self_use(
+        self, soc: float, floor: float, ceil: float, grid: float | None, deadband: float
+    ) -> Command:
+        """Eigen verbruik: via de omvormer zelf, of door zelf op P1 te regelen."""
+        if soc <= floor and (grid is None or grid > deadband):
+            # De omvormer zou onder de reserve ontladen.
+            self._setpoint_w = 0.0
+            return Command(MODE_IDLE, reason="reserve")
+        if self.opt(CONF_SELF_USE_MODE) != SELF_USE_P1:
+            return Command(MODE_SELF_CONSUME, reason="eigen verbruik (omvormer)")
+        if grid is None:
+            return Command(MODE_IDLE, reason="netmeter geeft geen waarde")
+        # Netafname > 0: meer ontladen. Teruglevering: meer laden.
+        setpoint = self._setpoint_w + _P1_GAIN * grid
+        setpoint = min(setpoint, float(self.opt(CONF_MAX_DISCHARGE_W)))
+        setpoint = max(setpoint, -float(self.opt(CONF_MAX_CHARGE_W)))
+        if soc <= floor:
+            setpoint = min(setpoint, 0.0)
+        if soc >= ceil:
+            setpoint = max(setpoint, 0.0)
+        self._setpoint_w = setpoint
+        if setpoint > deadband:
+            return Command(MODE_DISCHARGE, int(round(setpoint)), "eigen verbruik (P1)")
+        if setpoint < -deadband:
+            return Command(MODE_CHARGE, int(round(-setpoint)), "eigen verbruik (P1)")
+        return Command(MODE_IDLE, reason="eigen verbruik (P1, in balans)")
+
+    def _should_send(self, command: Command) -> bool:
+        now = time.monotonic()
+        last = self.last_sent
+        if last is None:
+            return True
+        if command.mode != last.mode:
+            return now - self._last_mode_change >= float(self.opt(CONF_MODE_COOLDOWN_S))
+        if command.mode in (MODE_CHARGE, MODE_DISCHARGE):
+            threshold = float(self.opt(CONF_POWER_THRESHOLD_W))
+            return abs((command.power or 0) - (last.power or 0)) >= threshold
+        return False
+
+    async def _send(self, command: Command) -> None:
+        data: dict[str, Any] = {"mode": command.mode}
+        if command.power is not None and command.mode in (MODE_CHARGE, MODE_DISCHARGE):
+            data["power"] = max(int(command.power), 0)
+        device_id = self.opt(CONF_HYXI_DEVICE)
+        try:
+            await self.hass.services.async_call(
+                HYXI_DOMAIN,
+                "set_battery_mode",
+                data,
+                target={"device_id": device_id},
+                blocking=True,
+            )
+        except HomeAssistantError as err:
+            message = str(err)
+            if "Energy Manager" in message:
+                self.status = STATUS_CONFLICT
+                self.status_detail = (
+                    "De Energy Manager van de HYXI-integratie staat aan. Zet die uit."
+                )
+                if not self._conflict_logged:
+                    _LOGGER.warning("HYXI Energy Manager is actief; commando niet verstuurd")
+                    self._conflict_logged = True
+            else:
+                self.status = STATUS_ERROR
+                self.status_detail = message
+                _LOGGER.warning("Commando %s mislukt: %s", command.label(), message)
+            self.last_error = message
+            return
+        now = time.monotonic()
+        if self.last_sent is None or self.last_sent.mode != command.mode:
+            self._last_mode_change = now
+        self._last_power_change = now
+        self.last_sent = command
+        self.last_sent_at = dt_util.utcnow()
+        self.last_error = None
+        self._conflict_logged = False
+        _LOGGER.info("Batterij -> %s (%s)", command.label(), command.reason)

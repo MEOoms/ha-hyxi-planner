@@ -1,0 +1,272 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Doel",
+        "description": "Kies wat de planner moet bereiken. Je kunt alles later aanpassen via Configureren.",
+        "data": {
+          "goal": "Hoofddoel",
+          "reserve_pct": "Backup-reserve (nevendoel)"
+        },
+        "data_description": {
+          "goal": "Kosten besparen gebruikt de stroomprijzen, ook laden uit het net. Eigen verbruik laadt alleen met zon en ontlaadt alleen voor het huis.",
+          "reserve_pct": "Onder deze laadtoestand ontlaadt de planner niet, zodat er energie is bij een stroomstoring. 0 = geen reserve."
+        }
+      },
+      "battery": {
+        "title": "Batterij (HYXI)",
+        "description": "De batterij wordt aangestuurd via de HYXI-integratie (lokaal Modbus). Zet daar Device Control aan en de Energy Manager uit.",
+        "data": {
+          "hyxi_device": "HYXI-omvormer",
+          "soc_sensor": "Laadtoestand (SOC)",
+          "capacity_wh": "Bruikbare capaciteit",
+          "max_charge_w": "Maximaal laadvermogen",
+          "max_discharge_w": "Maximaal ontlaadvermogen",
+          "soc_min": "Minimale laadtoestand",
+          "soc_max": "Maximale laadtoestand"
+        },
+        "data_description": {
+          "capacity_wh": "Over Modbus leest de HYXI-integratie de capaciteit niet uit; vul hem hier in.",
+          "max_charge_w": "Zie het datablad van je omvormer."
+        }
+      },
+      "sensors": {
+        "title": "Sensoren",
+        "description": "Waar mogelijk ingevuld vanuit het Energy-dashboard.",
+        "data": {
+          "grid_power": "Netvermogen (P1)",
+          "load_power": "Huisverbruik",
+          "pv_forecast_entries": "Zonneprognose"
+        },
+        "data_description": {
+          "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
+          "load_power": "Vermogen van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Leeg = vast verbruik (Geavanceerd).",
+          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
+        }
+      },
+      "prices": {
+        "title": "Stroomprijzen",
+        "description": "De planner rekent per kwartier met de inkoop- en terugleverprijs.",
+        "data": {
+          "price_sensor": "Prijssensor",
+          "price_type": "Soort prijs in de sensor",
+          "price_unit": "Eenheid",
+          "supplier_markup": "Opslag leverancier (excl. btw)",
+          "energy_tax": "Energiebelasting (excl. btw)",
+          "vat_pct": "Btw",
+          "export_factor": "Terugleveren: deel van de kale prijs",
+          "export_offset": "Terugleveren: vaste vergoeding of kosten"
+        },
+        "data_description": {
+          "price_sensor": "Een sensor met de prijzen van vandaag en morgen als attribuut (Nord Pool, ENTSO-e, leverancier).",
+          "supplier_markup": "Alleen nodig als de sensor de kale beursprijs geeft.",
+          "export_factor": "1 = je krijgt de kale beursprijs. 0 = je krijgt niets.",
+          "export_offset": "Negatief voor terugleverkosten per kWh."
+        }
+      }
+    },
+    "error": {
+      "soc_range": "De minimale laadtoestand moet lager zijn dan de maximale."
+    },
+    "abort": {
+      "single_instance_allowed": "De planner is al ingesteld.",
+      "hyxi_missing": "Installeer en configureer eerst de HYXI-integratie (lokaal Modbus)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen",
+        "menu_options": {
+          "goal": "Doel",
+          "battery": "Batterij",
+          "sensors": "Sensoren",
+          "prices": "Stroomprijzen",
+          "advanced": "Geavanceerd"
+        }
+      },
+      "goal": {
+        "title": "Doel",
+        "description": "Kies wat de planner moet bereiken. Je kunt alles later aanpassen via Configureren.",
+        "data": {
+          "goal": "Hoofddoel",
+          "reserve_pct": "Backup-reserve (nevendoel)"
+        },
+        "data_description": {
+          "goal": "Kosten besparen gebruikt de stroomprijzen, ook laden uit het net. Eigen verbruik laadt alleen met zon en ontlaadt alleen voor het huis.",
+          "reserve_pct": "Onder deze laadtoestand ontlaadt de planner niet, zodat er energie is bij een stroomstoring. 0 = geen reserve."
+        }
+      },
+      "battery": {
+        "title": "Batterij (HYXI)",
+        "description": "De batterij wordt aangestuurd via de HYXI-integratie (lokaal Modbus). Zet daar Device Control aan en de Energy Manager uit.",
+        "data": {
+          "hyxi_device": "HYXI-omvormer",
+          "soc_sensor": "Laadtoestand (SOC)",
+          "capacity_wh": "Bruikbare capaciteit",
+          "max_charge_w": "Maximaal laadvermogen",
+          "max_discharge_w": "Maximaal ontlaadvermogen",
+          "soc_min": "Minimale laadtoestand",
+          "soc_max": "Maximale laadtoestand"
+        },
+        "data_description": {
+          "capacity_wh": "Over Modbus leest de HYXI-integratie de capaciteit niet uit; vul hem hier in.",
+          "max_charge_w": "Zie het datablad van je omvormer."
+        }
+      },
+      "sensors": {
+        "title": "Sensoren",
+        "description": "Waar mogelijk ingevuld vanuit het Energy-dashboard.",
+        "data": {
+          "grid_power": "Netvermogen (P1)",
+          "load_power": "Huisverbruik",
+          "pv_forecast_entries": "Zonneprognose"
+        },
+        "data_description": {
+          "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
+          "load_power": "Vermogen van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Leeg = vast verbruik (Geavanceerd).",
+          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
+        }
+      },
+      "prices": {
+        "title": "Stroomprijzen",
+        "description": "De planner rekent per kwartier met de inkoop- en terugleverprijs.",
+        "data": {
+          "price_sensor": "Prijssensor",
+          "price_type": "Soort prijs in de sensor",
+          "price_unit": "Eenheid",
+          "supplier_markup": "Opslag leverancier (excl. btw)",
+          "energy_tax": "Energiebelasting (excl. btw)",
+          "vat_pct": "Btw",
+          "export_factor": "Terugleveren: deel van de kale prijs",
+          "export_offset": "Terugleveren: vaste vergoeding of kosten"
+        },
+        "data_description": {
+          "price_sensor": "Een sensor met de prijzen van vandaag en morgen als attribuut (Nord Pool, ENTSO-e, leverancier).",
+          "supplier_markup": "Alleen nodig als de sensor de kale beursprijs geeft.",
+          "export_factor": "1 = je krijgt de kale beursprijs. 0 = je krijgt niets.",
+          "export_offset": "Negatief voor terugleverkosten per kWh."
+        }
+      },
+      "advanced": {
+        "title": "Geavanceerd",
+        "description": "Fijnafstelling. De standaardwaarden zijn een redelijk begin.",
+        "data": {
+          "horizon_hours": "Planhorizon",
+          "charge_efficiency_pct": "Rendement laden",
+          "discharge_efficiency_pct": "Rendement ontladen",
+          "wear_cost": "Slijtagekosten per kWh ontladen",
+          "allow_export_discharge": "Mag ontladen naar het net",
+          "max_import_w": "Maximale netafname (0 = geen grens)",
+          "load_history_weeks": "Weken verbruiksgeschiedenis",
+          "fallback_load_w": "Vast verbruik zonder geschiedenis",
+          "self_use_mode": "Eigen verbruik regelen door",
+          "invert_grid": "Netvermogen omdraaien",
+          "deadband_w": "Dode zone",
+          "tick_seconds": "Regelinterval",
+          "mode_cooldown_seconds": "Minimale tijd tussen moduswissels",
+          "power_threshold_w": "Minimale vermogensverandering"
+        },
+        "data_description": {
+          "self_use_mode": "De omvormer: de eigen modus van de HYXI. Deze integratie via P1: als de HYXI het verbruik zelf niet volgt.",
+          "wear_cost": "Hoger = minder vaak laden en ontladen voor kleine prijsverschillen."
+        }
+      }
+    },
+    "error": {
+      "soc_range": "De minimale laadtoestand moet lager zijn dan de maximale."
+    }
+  },
+  "selector": {
+    "goal": {
+      "options": {
+        "cost": "Kosten besparen",
+        "self_consumption": "Zo veel mogelijk eigen verbruik"
+      }
+    },
+    "price_type": {
+      "options": {
+        "spot": "Kale beursprijs (excl. opslag, belasting en btw)",
+        "all_in": "All-in inkoopprijs (incl. alles)"
+      }
+    },
+    "price_unit": {
+      "options": {
+        "auto": "Automatisch",
+        "eur_kwh": "€/kWh",
+        "eur_mwh": "€/MWh",
+        "ct_kwh": "ct/kWh"
+      }
+    },
+    "self_use_mode": {
+      "options": {
+        "native": "De omvormer",
+        "p1": "Deze integratie via P1"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "uit": "Uit",
+          "testmodus": "Testmodus",
+          "actief": "Actief",
+          "geen_plan": "Geen plan",
+          "data_verouderd": "Data verouderd",
+          "hyxi_energy_manager_actief": "HYXI Energy Manager staat aan",
+          "fout": "Fout"
+        }
+      },
+      "action": {
+        "name": "Huidige actie"
+      },
+      "plan": {
+        "name": "Plan"
+      },
+      "buy_price_now": {
+        "name": "Inkoopprijs nu"
+      },
+      "sell_price_now": {
+        "name": "Terugleverprijs nu"
+      },
+      "plan_cost": {
+        "name": "Verwachte kosten plan"
+      },
+      "baseline_cost": {
+        "name": "Kosten zonder batterij"
+      },
+      "expected_savings": {
+        "name": "Verwachte besparing"
+      },
+      "planned_soc": {
+        "name": "Geplande laadtoestand"
+      },
+      "next_grid_charge": {
+        "name": "Volgende keer laden uit net"
+      },
+      "load_history_hours": {
+        "name": "Uren verbruiksgeschiedenis"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "name": "Planner actief"
+      },
+      "dry_run": {
+        "name": "Testmodus"
+      }
+    },
+    "binary_sensor": {
+      "plan_deviation": {
+        "name": "Wijkt af van plan"
+      }
+    },
+    "button": {
+      "replan": {
+        "name": "Nu opnieuw plannen"
+      }
+    }
+  }
+}

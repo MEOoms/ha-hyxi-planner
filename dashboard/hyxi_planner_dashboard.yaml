@@ -1,0 +1,82 @@
+# Dashboard voor HYXI Energieplanner.
+# Toevoegen: Instellingen > Dashboards > Dashboard toevoegen > Nieuw dashboard,
+# open het, kies rechtsboven het potlood > drie puntjes > Raw configuration editor
+# en plak dit bestand. Vervang sensor.hyxi_soc door jouw SOC-sensor.
+title: Energieplanner
+views:
+  - title: Overzicht
+    path: overzicht
+    icon: mdi:home-battery
+    cards:
+      - type: entities
+        title: Werkt de planner?
+        entities:
+          - entity: sensor.hyxi_energieplanner_status
+          - type: attribute
+            entity: sensor.hyxi_energieplanner_status
+            attribute: uitleg
+            name: Uitleg
+          - entity: sensor.hyxi_energieplanner_huidige_actie
+          - entity: binary_sensor.hyxi_energieplanner_wijkt_af_van_plan
+          - entity: switch.hyxi_energieplanner_planner_actief
+          - entity: switch.hyxi_energieplanner_testmodus
+      - type: glance
+        title: Nu
+        columns: 4
+        entities:
+          - entity: sensor.hyxi_energieplanner_inkoopprijs_nu
+            name: Inkoop
+          - entity: sensor.hyxi_energieplanner_terugleverprijs_nu
+            name: Teruglevering
+          - entity: sensor.hyxi_soc
+            name: SOC
+          - entity: sensor.hyxi_energieplanner_geplande_laadtoestand
+            name: SOC volgens plan
+      - type: glance
+        title: Plan tot de laatste bekende prijs
+        columns: 3
+        entities:
+          - entity: sensor.hyxi_energieplanner_verwachte_kosten_plan
+            name: Kosten met plan
+          - entity: sensor.hyxi_energieplanner_kosten_zonder_batterij
+            name: Zonder batterij
+          - entity: sensor.hyxi_energieplanner_verwachte_besparing
+            name: Besparing
+      - type: history-graph
+        title: Laadtoestand, echt en gepland
+        hours_to_show: 24
+        entities:
+          - entity: sensor.hyxi_soc
+            name: Echt
+          - entity: sensor.hyxi_energieplanner_geplande_laadtoestand
+            name: Gepland
+      - type: markdown
+        title: Komende kwartieren
+        content: >-
+          {% set plan = state_attr('sensor.hyxi_energieplanner_plan', 'kwartieren') or [] %}
+          {% set namen = {'laden_uit_net': 'Laden uit net', 'ontladen_naar_net': 'Ontladen naar net',
+             'eigen_verbruik': 'Eigen verbruik', 'vasthouden': 'Vasthouden'} %}
+          | Tijd | Actie | Batterij | Inkoop | SOC |
+
+          |:--|:--|--:|--:|--:|
+          {% for k in plan[:24] -%}
+
+          | {{ k.start[11:16] }} | {{ namen.get(k.actie, k.actie) }} | {{ k.batterij_w }} W | € {{ '%.3f' % k.inkoop }} | {{ k.soc }} % |
+          {%- endfor %}
+  - title: Instellingen
+    path: instellingen
+    icon: mdi:tune
+    cards:
+      - type: markdown
+        content: >-
+          Sensoren, prijzen en doelen pas je aan via **Instellingen > Apparaten en
+          diensten > HYXI Energieplanner > Configureren**. Daar staat ook
+          **Geavanceerd** voor de fijnafstelling.
+      - type: entities
+        title: Bediening
+        entities:
+          - entity: switch.hyxi_energieplanner_planner_actief
+          - entity: switch.hyxi_energieplanner_testmodus
+          - entity: button.hyxi_energieplanner_nu_opnieuw_plannen
+          - entity: sensor.hyxi_energieplanner_volgende_keer_laden_uit_net
+          - entity: sensor.hyxi_energieplanner_uren_verbruiksgeschiedenis
