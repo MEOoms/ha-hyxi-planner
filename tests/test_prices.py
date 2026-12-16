@@ -81,3 +81,30 @@ def test_pv_periods_and_slots():
     assert periods[0][2] == pytest.approx(1000)
     assert forecast.pv_for_slot(periods, T0 + timedelta(hours=10, minutes=30)) == pytest.approx(1000)
     assert forecast.pv_for_slot(periods, T0 + timedelta(hours=9)) == 0
+
+
+def test_energy_price_forecast_eu_format():
+    """raw_today/raw_tomorrow plus raw_forecast; bekende prijs gaat voor schatting."""
+    def entries(first, count, value):
+        return [
+            {
+                "start": (T0 + timedelta(minutes=15 * (first + k))).isoformat().replace("+00:00", "Z"),
+                "end": (T0 + timedelta(minutes=15 * (first + k + 1))).isoformat().replace("+00:00", "Z"),
+                "value": value,
+            }
+            for k in range(count)
+        ]
+
+    attrs = {
+        "raw_today": entries(0, 96, 0.20),
+        "raw_tomorrow": entries(96, 96, 0.25),
+        # Overlapt bewust een kwartier met morgen: bekende prijs moet winnen.
+        "raw_forecast": entries(191, 97, 0.30),
+        "unit_of_measurement": "EUR/kWh",
+    }
+    points = prices.points_from_attributes(attrs)
+    assert len(points) == 96 * 3
+    assert prices.price_for_slot(points, T0 + timedelta(minutes=15 * 191)) == 0.25
+    assert prices.price_for_slot(points, T0 + timedelta(minutes=15 * 250)) == 0.30
+    starts = prices.slot_starts(points, T0)
+    assert len(starts) == 96 * 3

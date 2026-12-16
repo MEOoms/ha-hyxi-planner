@@ -3,7 +3,9 @@
 Ondersteunde vormen (attributen van de prijssensor):
 
 * ``raw_today`` / ``raw_tomorrow``: lijst van ``{start, end, value}``
-  (o.a. de Nord Pool custom integration).
+  (o.a. de Nord Pool custom integration en Energy Price Forecast EU).
+* ``raw_forecast``: geschatte prijzen na de bekende day-ahead-prijzen, in
+  hetzelfde formaat (Energy Price Forecast EU).
 * ``prices_today`` / ``prices_tomorrow`` / ``prices``: lijst van
   ``{time, price}`` of ``{from, till, price}`` (o.a. ENTSO-e en
   Frank Energie).
@@ -27,7 +29,11 @@ from typing import Any
 
 from .planner import SLOT_MINUTES
 
+# Volgorde telt: een latere lijst overschrijft een eerdere bij dezelfde
+# begintijd. Geschatte prijzen (raw_forecast) staan daarom vooraan, zodat
+# bekende prijzen altijd voorgaan.
 LIST_ATTRIBUTES = (
+    "raw_forecast",
     "raw_today",
     "raw_tomorrow",
     "prices_today",

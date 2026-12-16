@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.1.1, test)
+# HYXI Energieplanner (versie 0.1.2, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -12,7 +12,7 @@ blijft dus de enige die met de omvormer praat.
 ## Wat hij doet
 
 - **Plannen**: elk kwartier, en direct als er nieuwe prijzen zijn, berekent hij de
-  goedkoopste route voor de batterij tot de laatste bekende prijs (maximaal 36 uur,
+  goedkoopste route voor de batterij tot de laatste bekende prijs (standaard maximaal 48 uur,
   instelbaar). Daarbij telt hij mee: inkoop- en terugleverprijs, laad- en
   ontlaadrendement, slijtagekosten, je backup-reserve en de vermogensgrenzen.
 - **Uitvoeren**: elke 15 seconden kiest hij een van vier acties en stuurt die naar
@@ -72,11 +72,21 @@ prognose goed is. Tot die tijd rekent hij met een vast verbruik (standaard 400 W
 ### Prijssensor
 
 Herkend worden sensoren met de prijzen als attribuut `raw_today`/`raw_tomorrow`
-(Nord Pool custom), `prices_today`/`prices_tomorrow`/`prices` (ENTSO-e, Frank
+(Nord Pool custom, Energy Price Forecast EU), `raw_forecast` (geschatte prijzen
+van Energy Price Forecast EU; bekende prijzen gaan altijd voor), `prices_today`/`prices_tomorrow`/`prices` (ENTSO-e, Frank
 Energie en andere) of `forecast`/`data`. Voor de Nord Pool-integratie uit Home
 Assistant zelf worden de prijzen via `nordpool.get_prices_for_date` opgehaald
 (in €/MWh). Zie de sensor **Status**: als er geen prijzen gevonden worden, staat
 dat in het attribuut *plan_fout*.
+
+### Energy Price Forecast EU
+
+Kies de sensor *Price forecast series* (kale beursprijs: soort prijs *Kale
+beursprijs*) of, als je in die integratie de retailprijs hebt aangezet, *Current
+retail price* (soort prijs *All-in inkoopprijs*). Met `raw_forecast` plant de
+planner ook over geschatte prijzen voorbij de bekende day-ahead-prijzen, tot de
+planhorizon (standaard 48 uur). Die schattingen kunnen afwijken; elk nieuw plan
+gebruikt de nieuwste schatting en de echte prijzen zodra die bekend zijn.
 
 ### Aparte terugleverprijs
 
