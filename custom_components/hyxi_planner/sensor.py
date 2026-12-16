@@ -120,6 +120,7 @@ class PlanSensor(PlannerEntity, SensorEntity):
                     "actie": s.action,
                     "batterij_w": round(s.battery_w),
                     "net_w": round(s.grid_w),
+                    "soc_start": round(s.soc_start_pct, 1),
                     "soc": round(s.soc_end_pct, 1),
                     "inkoop": round(s.buy, 4),
                     "teruglevering": round(s.sell, 4),

@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.1.2, test)
+# HYXI Energieplanner (versie 0.2.0, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -107,6 +107,26 @@ wordt de terugleverprijs berekend uit de inkoopsensor.
    gaat als het huis verbruikt. Zo niet, zet dan bij **Geavanceerd** *Eigen
    verbruik regelen door* op *Deze integratie via P1*.
 4. Zet daarna **Testmodus** uit. Volg de eerste dagen **Wijkt af van plan**.
+
+## Tijdlijnkaart
+
+De integratie levert een eigen kaart mee: **HYXI Energieplanner** (`custom:hyxi-planner-card`).
+Je hoeft niets apart te installeren; na een herstart staat hij in de kaartkiezer
+(eventueel de browsercache verversen). De kaart toont op één tijdas:
+
+- een balk met de geplande acties, met vermogen en duur (bijv. *Laden · 4,0 kW · 3 u*);
+- de inkoopprijs;
+- de zonneprognose en het verwachte verbruik;
+- de geplande laadtoestand;
+- een stippellijn voor nu. Beweeg over de kaart voor de details per kwartier.
+
+![Tijdlijnkaart met voorbeelddata](docs/tijdlijnkaart.png)
+
+```yaml
+type: custom:hyxi-planner-card
+title: Plan      # leeg laten voor geen titel
+hours: 48        # hoeveel uur vooruit tonen
+```
 
 ## Dashboard
 

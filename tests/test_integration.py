@@ -304,3 +304,24 @@ async def test_export_sensor_settable_in_options(hass: HomeAssistant, hyxi) -> N
     result = await hass.config_entries.options.async_configure(result["flow_id"], data)
     await hass.async_block_till_done()
     assert "export_price_sensor" not in entry.options
+
+
+async def test_card_is_served(hass: HomeAssistant, hyxi, hass_client) -> None:
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    device, _calls = hyxi
+    await _run_wizard(hass, device.id)
+    urls = [u for u in hass.data[DATA_EXTRA_MODULE_URL].urls if "hyxi-planner-card" in u]
+    assert urls
+    client = await hass_client()
+    resp = await client.get(urls[0])
+    assert resp.status == 200
+    assert "customElements.define" in await resp.text()
+
+
+async def test_plan_attribute_has_card_fields(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    await _run_wizard(hass, device.id)
+    rows = hass.states.get("sensor.hyxi_energieplanner_plan").attributes["kwartieren"]
+    assert rows
+    assert set(rows[0]) >= {"start", "actie", "batterij_w", "net_w", "soc_start", "soc", "inkoop", "teruglevering", "verbruik_w", "zon_w"}
