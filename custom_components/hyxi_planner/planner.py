@@ -53,6 +53,8 @@ class SlotInput:
     sell: float  # EUR/kWh, wat teruglevering oplevert (mag negatief zijn)
     load_w: float  # verwacht huisverbruik
     pv_w: float  # verwachte zonneproductie
+    # Mag de zon worden afgeknepen (SolarEdge-begrenzing ingesteld)?
+    pv_curtailable: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,7 @@ class PlanStep:
     load_w: float
     pv_w: float
     cost: float
+    pv_curtailed_w: float = 0.0  # gepland afgeknepen zonnevermogen
 
 
 @dataclass
@@ -121,9 +124,38 @@ def grid_cost(grid_w: float, buy: float, sell: float) -> float:
     return kwh * buy if kwh >= 0 else kwh * sell
 
 
+def pv_available(slot: SlotInput) -> float:
+    """Zonnevermogen waar de planner mee rekent.
+
+    Bij een negatieve inkoopprijs levert afname uit het net geld op. Kan de zon
+    worden afgeknepen, dan gaat ze dan helemaal uit.
+    """
+    if slot.pv_curtailable and slot.buy < 0:
+        return 0.0
+    return slot.pv_w
+
+
+def after_curtailment(slot: SlotInput, grid_w: float) -> tuple[float, float]:
+    """(netvermogen, afgeknepen zon) na het afknijpen van de zon.
+
+    Kost teruglevering geld en kan de zon worden afgeknepen, dan wordt het
+    deel van de teruglevering dat van de zon komt niet opgewekt.
+    """
+    if slot.pv_curtailable and slot.sell < 0 and grid_w < 0:
+        curtailed = min(-grid_w, pv_available(slot))
+        return grid_w + curtailed, curtailed
+    return grid_w, 0.0
+
+
+def slot_cost(slot: SlotInput, grid_w: float) -> float:
+    """Kosten (EUR) van een kwartier bij dit netvermogen, met afknijpen."""
+    grid_after, _ = after_curtailment(slot, grid_w)
+    return grid_cost(grid_after, slot.buy, slot.sell)
+
+
 def baseline_cost(slots: list[SlotInput]) -> float:
-    """Kosten als de batterij niets doet."""
-    return sum(grid_cost(s.load_w - s.pv_w, s.buy, s.sell) for s in slots)
+    """Kosten als de batterij niets doet (afknijpen telt wel mee)."""
+    return sum(slot_cost(s, s.load_w - pv_available(s)) for s in slots)
 
 
 def default_terminal_value(slots: list[SlotInput], params: BatteryParams) -> float:
@@ -216,7 +248,7 @@ def make_plan(
     def best_action(t: int, e: float) -> tuple[float, float, float]:
         """(kosten incl. toekomst, batterijvermogen, nieuwe energie)."""
         slot = slots[t]
-        net_w = slot.load_w - slot.pv_w
+        net_w = slot.load_w - pv_available(slot)
         candidates = set(power_levels)
         candidates.add(0.0)
         candidates.add(-net_w)  # precies eigen verbruik volgen
@@ -227,7 +259,7 @@ def make_plan(
             grid_w = net_w + p
             if not _grid_allowed(p, grid_w, net_w, params):
                 continue
-            cost = grid_cost(grid_w, slot.buy, slot.sell)
+            cost = slot_cost(slot, grid_w)
             if e_next < e:
                 cost += (e - e_next) / 1000 * params.wear_cost_per_kwh
             total = cost * TIME_DISCOUNT**t + interp(vals_next, e_next)
@@ -250,8 +282,11 @@ def make_plan(
     total_cost = 0.0
     for t, slot in enumerate(slots):
         _total, p, e_next = best_action(t, e)
-        net_w = slot.load_w - slot.pv_w
-        grid_w = net_w + p
+        pv_avail = pv_available(slot)
+        net_w = slot.load_w - pv_avail
+        grid_w, cut_export = after_curtailment(slot, net_w + p)
+        curtailed = (slot.pv_w - pv_avail) + cut_export
+        pv_w = slot.pv_w - curtailed
         cost = grid_cost(grid_w, slot.buy, slot.sell)
         if e_next < e:
             cost += (e - e_next) / 1000 * params.wear_cost_per_kwh
@@ -259,7 +294,7 @@ def make_plan(
         plan.steps.append(
             PlanStep(
                 start=slot.start,
-                action=classify(p, grid_w, slot.load_w, slot.pv_w),
+                action=classify(p, grid_w, slot.load_w, pv_w),
                 battery_w=round(p, 1),
                 grid_w=round(grid_w, 1),
                 soc_start_pct=round(e / cap * 100, 2),
@@ -267,8 +302,9 @@ def make_plan(
                 buy=slot.buy,
                 sell=slot.sell,
                 load_w=slot.load_w,
-                pv_w=slot.pv_w,
+                pv_w=round(pv_w, 1),
                 cost=round(cost, 5),
+                pv_curtailed_w=round(curtailed, 1),
             )
         )
         e = e_next

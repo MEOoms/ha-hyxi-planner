@@ -55,7 +55,7 @@ async def hyxi(hass: HomeAssistant):
     return device, calls
 
 
-async def _run_wizard(hass, device_id):
+async def _run_wizard(hass, device_id, solar=None):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -79,6 +79,10 @@ async def _run_wizard(hass, device_id):
     assert result["step_id"] == "sensors"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"grid_power": GRID}
+    )
+    assert result["step_id"] == "solar"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], solar or {"pv_max_w": 10000}
     )
     assert result["step_id"] == "prices"
     result = await hass.config_entries.flow.async_configure(
@@ -325,3 +329,96 @@ async def test_plan_attribute_has_card_fields(hass: HomeAssistant, hyxi) -> None
     rows = hass.states.get("sensor.hyxi_energieplanner_plan").attributes["kwartieren"]
     assert rows
     assert set(rows[0]) >= {"start", "actie", "batterij_w", "net_w", "soc_start", "soc", "inkoop", "teruglevering", "verbruik_w", "zon_w"}
+
+
+PV_LIMIT = "number.solaredge_active_power_limit"
+PV_POWER = "sensor.solaredge_ac_power"
+
+
+@pytest.fixture
+def pv_limit(hass: HomeAssistant):
+    """Een nep-SolarEdge-begrenzing in procent; number.set_value werkt de status bij."""
+    writes: list[float] = []
+
+    def _set(value: float) -> None:
+        hass.states.async_set(
+            PV_LIMIT, str(value), {"unit_of_measurement": "%", "min": 0, "max": 100, "step": 1}
+        )
+
+    async def _handler(call: ServiceCall) -> None:
+        writes.append(call.data["value"])
+        _set(call.data["value"])
+
+    hass.services.async_register("number", "set_value", _handler)
+    _set(100)
+    hass.states.async_set(PV_POWER, "6000", {"unit_of_measurement": "W", "device_class": "power"})
+    return writes
+
+
+async def test_pv_curtailment_negative_export_price(hass: HomeAssistant, hyxi, pv_limit) -> None:
+    """Negatieve terugleverprijs: zon zo ver terug dat er niets wordt teruggeleverd."""
+    device, _calls = hyxi
+    entry = await _run_wizard(
+        hass, device.id, {"pv_limit_entity": PV_LIMIT, "pv_power": PV_POWER, "pv_max_w": 10000}
+    )
+    runtime = entry.runtime_data
+    step = runtime.current_step()
+    assert step is not None and step.sell < 0 <= step.buy
+    assert runtime.plan.steps[0].pv_curtailed_w >= 0
+
+    runtime.enabled = True
+    runtime.dry_run = True
+    hass.states.async_set(GRID, "-2000", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    runtime._p1.clear()
+    await runtime.async_tick()
+    # Testmodus: wel berekenen, niets schrijven.
+    assert pv_limit == []
+    state = hass.states.get("sensor.hyxi_energieplanner_begrenzing_zonnepanelen")
+    assert state is not None
+    # 6000 W productie, 2000 W teruglevering: 6000 + 0,8 x (-2000 - 100) = 4320 W = 43,2 %
+    assert float(state.state) == pytest.approx(43.2)
+
+    runtime.dry_run = False
+    await runtime.async_tick()
+    assert pv_limit == [43]  # naar beneden afgerond op de stap van 1 %
+
+    # Planner uit: begrenzing terug naar 100 %.
+    runtime.enabled = False
+    await runtime.async_tick()
+    assert pv_limit[-1] == 100
+
+
+async def test_pv_no_curtailment_when_price_positive(hass: HomeAssistant, hyxi, pv_limit) -> None:
+    device, _calls = hyxi
+    hass.states.async_set(PRICE, "0.40", {"raw_today": [
+        {"start": (dt_util.utcnow() - timedelta(hours=1)).isoformat(),
+         "end": (dt_util.utcnow() + timedelta(hours=23)).isoformat(), "value": 0.40}],
+        "unit_of_measurement": "EUR/kWh"})
+    entry = await _run_wizard(
+        hass, device.id, {"pv_limit_entity": PV_LIMIT, "pv_max_w": 10000}
+    )
+    runtime = entry.runtime_data
+    runtime.enabled = True
+    runtime.dry_run = False
+    hass.states.async_set(GRID, "-3000", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    await runtime.async_tick()
+    assert pv_limit == []  # staat al op 100 %, niets te schrijven
+    assert runtime.pv_decision is not None and not runtime.pv_decision.limiting
+
+
+async def test_solar_step_in_options(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    assert "pv_limit_entity" not in entry.options
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "solar"}
+    )
+    assert result["step_id"] == "solar"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"pv_limit_entity": PV_LIMIT, "pv_max_w": 10000}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["pv_limit_entity"] == PV_LIMIT

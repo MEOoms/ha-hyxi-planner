@@ -45,6 +45,8 @@ async def async_setup_entry(
             ProfileSamplesSensor(runtime),
         ]
     )
+    if runtime.pv_control_configured:
+        async_add_entities([PvLimitSensor(runtime)])
 
 
 class StatusSensor(PlannerEntity, SensorEntity):
@@ -126,6 +128,7 @@ class PlanSensor(PlannerEntity, SensorEntity):
                     "teruglevering": round(s.sell, 4),
                     "verbruik_w": round(s.load_w),
                     "zon_w": round(s.pv_w),
+                    "zon_afgeknepen_w": round(s.pv_curtailed_w),
                 }
                 for s in plan.steps
             ],
@@ -221,3 +224,35 @@ class ProfileSamplesSensor(PlannerEntity, SensorEntity):
     @property
     def native_value(self) -> int:
         return self.runtime.profile_samples
+
+
+class PvLimitSensor(PlannerEntity, SensorEntity):
+    """Gewenste begrenzing van de PV-omvormer, in procent van het maximum."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, runtime: PlannerRuntime) -> None:
+        super().__init__(runtime, "pv_limit")
+
+    @property
+    def native_value(self) -> float | None:
+        decision = self.runtime.pv_decision
+        max_w = float(self.runtime.opt("pv_max_w"))
+        if decision is None or max_w <= 0:
+            return None
+        return round(decision.limit_w / max_w * 100, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        rt = self.runtime
+        decision = rt.pv_decision
+        return {
+            "begrenzen": decision.limiting if decision else None,
+            "begrenzing_w": round(decision.limit_w) if decision else None,
+            "uitleg": decision.reason if decision else rt.pv_error,
+            "laatst_geschreven": rt.pv_written,
+            "geschreven_om": rt.pv_written_at.isoformat() if rt.pv_written_at else None,
+            "fout": rt.pv_error,
+        }

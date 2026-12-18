@@ -52,6 +52,9 @@ from .const import (
     CONF_PRICE_TYPE,
     CONF_PRICE_UNIT,
     CONF_PV_FORECAST_ENTRIES,
+    CONF_PV_LIMIT_ENTITY,
+    CONF_PV_MAX_W,
+    CONF_PV_POWER,
     CONF_RESERVE_PCT,
     CONF_SELF_USE_MODE,
     CONF_SOC_MAX,
@@ -79,7 +82,13 @@ from .prices import (
 )
 
 # Velden die leeg mogen blijven; leeg = de sleutel verwijderen.
-_OPTIONAL_ENTITY_KEYS = (CONF_LOAD_POWER, CONF_PV_FORECAST_ENTRIES, CONF_EXPORT_PRICE_SENSOR)
+_OPTIONAL_ENTITY_KEYS = (
+    CONF_LOAD_POWER,
+    CONF_PV_FORECAST_ENTRIES,
+    CONF_EXPORT_PRICE_SENSOR,
+    CONF_PV_LIMIT_ENTITY,
+    CONF_PV_POWER,
+)
 
 
 def _num(
@@ -149,6 +158,20 @@ def sensors_schema(forecast_options: list[selector.SelectOptionDict]) -> vol.Sch
             )
         )
     return vol.Schema(fields)
+
+
+def solar_schema() -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Optional(CONF_PV_LIMIT_ENTITY): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["number", "input_number"])
+            ),
+            vol.Optional(CONF_PV_POWER): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
+            vol.Required(CONF_PV_MAX_W): _num(100, 100000, 100, "W"),
+        }
+    )
 
 
 def prices_schema() -> vol.Schema:
@@ -344,13 +367,21 @@ class HyxiPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
             self._values = _clean(self._values, user_input, schema)
             if self._values.get(CONF_GOAL) == GOAL_SELF_CONSUMPTION:
                 return self._create()
-            return await self.async_step_prices()
+            return await self.async_step_solar()
         values = {
             CONF_GRID_POWER: self._suggest.get("grid_power"),
             CONF_PV_FORECAST_ENTRIES: self._suggest.get("pv_forecast_entries") or None,
             **self._values,
         }
         return self.async_show_form(step_id="sensors", data_schema=_with_values(schema, values))
+
+    async def async_step_solar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._values = _clean(self._values, user_input, solar_schema())
+            return await self.async_step_prices()
+        return self.async_show_form(
+            step_id="solar", data_schema=_with_values(solar_schema(), self._values)
+        )
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -371,7 +402,7 @@ class HyxiPlannerOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["goal", "battery", "sensors", "prices", "advanced"],
+            menu_options=["goal", "battery", "sensors", "solar", "prices", "advanced"],
         )
 
     @property
@@ -406,6 +437,13 @@ class HyxiPlannerOptionsFlow(OptionsFlow):
             return self._save(user_input, schema)
         return self.async_show_form(
             step_id="sensors", data_schema=_with_values(schema, self._current)
+        )
+
+    async def async_step_solar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input, solar_schema())
+        return self.async_show_form(
+            step_id="solar", data_schema=_with_values(solar_schema(), self._current)
         )
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

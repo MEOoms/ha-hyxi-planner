@@ -24,7 +24,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import PowerConverter
 
-from . import forecast, prices
+from . import curtail, forecast, prices
 from .const import (
     CONF_ALLOW_EXPORT_DISCHARGE,
     CONF_CAPACITY_WH,
@@ -53,6 +53,11 @@ from .const import (
     CONF_PRICE_TYPE,
     CONF_PRICE_UNIT,
     CONF_PV_FORECAST_ENTRIES,
+    CONF_PV_LIMIT_ENTITY,
+    CONF_PV_MAX_W,
+    CONF_PV_POWER,
+    PV_WRITE_MIN_INTERVAL_S,
+    PV_WRITE_MIN_STEP_PCT,
     CONF_RESERVE_PCT,
     CONF_SELF_USE_MODE,
     CONF_SOC_MAX,
@@ -125,6 +130,13 @@ def _state_float(state: State | None) -> float | None:
         return None
 
 
+def _attr_float(state: State, key: str) -> float | None:
+    try:
+        return float(state.attributes[key])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _power_w(state: State | None) -> float | None:
     """Vermogen in W, ongeacht de eenheid van de sensor."""
     value = _state_float(state)
@@ -162,6 +174,13 @@ class PlannerRuntime:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._planning = False
         self._conflict_logged = False
+        # Zonnebegrenzer
+        self.pv_decision: curtail.PvDecision | None = None
+        self.pv_written: float | None = None  # laatst geschreven waarde (eenheid entiteit)
+        self.pv_written_at: datetime | None = None
+        self.pv_error: str | None = None
+        self._pv_last_write = -1e9
+        self._pv_touched = False  # wij hebben de begrenzing veranderd
 
     # ── Instellingen ──────────────────────────────────────────────────────
 
@@ -226,6 +245,7 @@ class PlannerRuntime:
         if self.last_sent is not None and not self.dry_run:
             await self._send(Command(MODE_SELF_CONSUME, reason="planner gestopt"))
         self.last_sent = None
+        await self.async_pv_restore()
 
     # ── Plannen ───────────────────────────────────────────────────────────
 
@@ -311,6 +331,7 @@ class PlannerRuntime:
                 sell=price_of[start][1],
                 load_w=profile.load_for(start + timedelta(minutes=SLOT_MINUTES / 2)),
                 pv_w=forecast.pv_for_slot(periods, start),
+                pv_curtailable=self.pv_control_configured,
             )
             for start in starts
         ]
@@ -496,6 +517,8 @@ class PlannerRuntime:
         if not self.enabled:
             self.status = STATUS_OFF
             self.desired = None
+            self.pv_decision = None
+            await self.async_pv_restore()
             self.notify()
             return
 
@@ -511,7 +534,115 @@ class PlannerRuntime:
 
         if not self.dry_run and self._should_send(command):
             await self._send(command)
+        await self._async_pv_tick(step)
         self.notify()
+
+    # ── Zonnebegrenzer ────────────────────────────────────────────────────
+
+    @property
+    def pv_control_configured(self) -> bool:
+        return bool(self.opt(CONF_PV_LIMIT_ENTITY))
+
+    def _pv_entity(self) -> State | None:
+        entity_id = self.opt(CONF_PV_LIMIT_ENTITY)
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        return state
+
+    def _pv_value(self, limit_w: float, state: State) -> float:
+        return curtail.to_entity_value(
+            limit_w,
+            float(self.opt(CONF_PV_MAX_W)),
+            state.attributes.get(ATTR_UNIT_OF_MEASUREMENT),
+            _attr_float(state, "min"),
+            _attr_float(state, "max"),
+            _attr_float(state, "step"),
+        )
+
+    def _pv_limit_now_w(self, state: State) -> float | None:
+        """De begrenzing die nu op de omvormer staat, in W."""
+        value = _state_float(state)
+        if value is None:
+            return None
+        unit = (state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) or "%").strip().lower()
+        if unit == "w":
+            return value
+        if unit == "kw":
+            return value * 1000
+        return value / 100 * float(self.opt(CONF_PV_MAX_W))
+
+    async def _async_pv_tick(self, step: PlanStep | None) -> None:
+        if not self.pv_control_configured:
+            self.pv_decision = None
+            return
+        state = self._pv_entity()
+        if state is None:
+            self.pv_decision = None
+            self.pv_error = "Begrenzing van de PV-omvormer is niet beschikbaar"
+            return
+        pv_entity = self.opt(CONF_PV_POWER)
+        pv_now = _power_w(self.hass.states.get(pv_entity)) if pv_entity else None
+        decision = curtail.decide_pv_limit(
+            step.buy if step else None,
+            step.sell if step else None,
+            float(self.opt(CONF_PV_MAX_W)),
+            self.grid_avg_w(),
+            pv_now,
+            self._pv_limit_now_w(state),
+        )
+        self.pv_decision = decision
+        if self.dry_run:
+            # In testmodus niets begrenzen; wel terugzetten wat wij eerder zetten.
+            await self.async_pv_restore()
+            return
+        await self._async_pv_write(decision.limit_w, state)
+
+    async def _async_pv_write(
+        self, limit_w: float, state: State, force: bool = False
+    ) -> None:
+        value = self._pv_value(limit_w, state)
+        full = self._pv_value(float(self.opt(CONF_PV_MAX_W)), state)
+        current = _state_float(state)
+        if current is not None and abs(value - current) < 1e-6:
+            self._pv_touched = value < full
+            return
+        if not force and current is not None:
+            span = full if full > 0 else 100.0
+            lowest = _attr_float(state, "min") or 0.0
+            to_edge = abs(value - full) < 1e-6 or abs(value - lowest) < 1e-6
+            if not to_edge and abs(value - current) / span * 100 < PV_WRITE_MIN_STEP_PCT:
+                return
+            if time.monotonic() - self._pv_last_write < PV_WRITE_MIN_INTERVAL_S:
+                return
+        try:
+            await self.hass.services.async_call(
+                "number",
+                "set_value",
+                {"entity_id": state.entity_id, "value": value},
+                blocking=True,
+            )
+        except (HomeAssistantError, ValueError) as err:
+            self.pv_error = str(err)
+            _LOGGER.warning("PV-begrenzing %s schrijven mislukt: %s", value, err)
+            return
+        self.pv_error = None
+        self.pv_written = value
+        self.pv_written_at = dt_util.utcnow()
+        self._pv_last_write = time.monotonic()
+        self._pv_touched = value < full
+        _LOGGER.info("PV-omvormer begrenzing -> %s", value)
+
+    async def async_pv_restore(self) -> None:
+        """Zet de PV-omvormer terug op vol vermogen als wij hem begrensden."""
+        if not self._pv_touched:
+            return
+        state = self._pv_entity()
+        if state is None:
+            return
+        await self._async_pv_write(float(self.opt(CONF_PV_MAX_W)), state, force=True)
 
     def _decide(self) -> tuple[Command, str, str]:
         """(commando, status, uitleg). Valt altijd terug op eigen verbruik."""

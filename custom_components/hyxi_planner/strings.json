@@ -40,7 +40,7 @@
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
-          "load_power": "Vermogen van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Leeg = vast verbruik (Geavanceerd).",
+          "load_power": "Real consumption of the whole house, with history. The planner learns your usage per weekday and hour from it. Note: if your PV inverter is on the HYXI backup port, the HYXI 'home load' is house minus solar and not suitable. Empty = fixed load (Advanced).",
           "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
         }
       },
@@ -65,6 +65,20 @@
           "export_offset": "Negatief voor terugleverkosten per kWh. Geldt ook bij een aparte terugleversensor.",
           "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder."
         }
+      },
+      "solar": {
+        "title": "Curtail solar",
+        "description": "Optional. With a negative buy price the planner switches solar off; with a negative feed-in price it curtails solar so nothing is exported. Leave empty to never curtail.",
+        "data": {
+          "pv_limit_entity": "PV inverter limit",
+          "pv_power": "PV inverter power",
+          "pv_max_w": "PV inverter maximum power"
+        },
+        "data_description": {
+          "pv_limit_entity": "The number entity that limits the inverter's power, e.g. SolarEdge 'active power limit' in percent. Percent = percent of the maximum below.",
+          "pv_power": "Current production of the PV inverter. Optional, but makes the limiter faster and more precise.",
+          "pv_max_w": "The power that 100 % stands for, e.g. 10000 W."
+        }
       }
     },
     "error": {
@@ -83,6 +97,7 @@
           "goal": "Doel",
           "battery": "Batterij",
           "sensors": "Sensoren",
+          "solar": "Curtail solar",
           "prices": "Stroomprijzen",
           "advanced": "Geavanceerd"
         }
@@ -126,7 +141,7 @@
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
-          "load_power": "Vermogen van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Leeg = vast verbruik (Geavanceerd).",
+          "load_power": "Real consumption of the whole house, with history. The planner learns your usage per weekday and hour from it. Note: if your PV inverter is on the HYXI backup port, the HYXI 'home load' is house minus solar and not suitable. Empty = fixed load (Advanced).",
           "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
         }
       },
@@ -174,6 +189,20 @@
         "data_description": {
           "self_use_mode": "De omvormer: de eigen modus van de HYXI. Deze integratie via P1: als de HYXI het verbruik zelf niet volgt.",
           "wear_cost": "Hoger = minder vaak laden en ontladen voor kleine prijsverschillen."
+        }
+      },
+      "solar": {
+        "title": "Curtail solar",
+        "description": "Optional. With a negative buy price the planner switches solar off; with a negative feed-in price it curtails solar so nothing is exported. Leave empty to never curtail.",
+        "data": {
+          "pv_limit_entity": "PV inverter limit",
+          "pv_power": "PV inverter power",
+          "pv_max_w": "PV inverter maximum power"
+        },
+        "data_description": {
+          "pv_limit_entity": "The number entity that limits the inverter's power, e.g. SolarEdge 'active power limit' in percent. Percent = percent of the maximum below.",
+          "pv_power": "Current production of the PV inverter. Optional, but makes the limiter faster and more precise.",
+          "pv_max_w": "The power that 100 % stands for, e.g. 10000 W."
         }
       }
     },
@@ -252,6 +281,9 @@
       },
       "load_history_hours": {
         "name": "Uren verbruiksgeschiedenis"
+      },
+      "pv_limit": {
+        "name": "Begrenzing zonnepanelen"
       }
     },
     "switch": {

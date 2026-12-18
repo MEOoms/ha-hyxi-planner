@@ -40,7 +40,7 @@
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
-          "load_power": "Vermogen van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Leeg = vast verbruik (Geavanceerd).",
+          "load_power": "Echt verbruik van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Let op: zit je PV-omvormer op de backup-poort van de HYXI, dan is 'home load' van de HYXI huis min zon en dus niet geschikt. Leeg = vast verbruik (Geavanceerd).",
           "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
         }
       },
@@ -65,6 +65,20 @@
           "export_offset": "Negatief voor terugleverkosten per kWh. Geldt ook bij een aparte terugleversensor.",
           "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder."
         }
+      },
+      "solar": {
+        "title": "Zonnepanelen afknijpen",
+        "description": "Optioneel. Bij een negatieve inkoopprijs zet de planner de zon uit; bij een negatieve terugleverprijs knijpt hij de zon zo ver terug dat er niets wordt teruggeleverd. Leeg laten = niet afknijpen.",
+        "data": {
+          "pv_limit_entity": "Begrenzing PV-omvormer",
+          "pv_power": "Vermogen PV-omvormer",
+          "pv_max_w": "Maximaal vermogen PV-omvormer"
+        },
+        "data_description": {
+          "pv_limit_entity": "De number-entiteit waarmee je het vermogen van de omvormer begrenst, bijvoorbeeld de SolarEdge 'active power limit' in procent. In procent = procent van het maximum hieronder.",
+          "pv_power": "Huidige productie van de PV-omvormer. Optioneel, maar dan regelt de begrenzer sneller en preciezer.",
+          "pv_max_w": "Het vermogen dat bij 100 % hoort, bijvoorbeeld 10000 W."
+        }
       }
     },
     "error": {
@@ -83,6 +97,7 @@
           "goal": "Doel",
           "battery": "Batterij",
           "sensors": "Sensoren",
+          "solar": "Zonnepanelen afknijpen",
           "prices": "Stroomprijzen",
           "advanced": "Geavanceerd"
         }
@@ -126,7 +141,7 @@
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
-          "load_power": "Vermogen van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Leeg = vast verbruik (Geavanceerd).",
+          "load_power": "Echt verbruik van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Let op: zit je PV-omvormer op de backup-poort van de HYXI, dan is 'home load' van de HYXI huis min zon en dus niet geschikt. Leeg = vast verbruik (Geavanceerd).",
           "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
         }
       },
@@ -174,6 +189,20 @@
         "data_description": {
           "self_use_mode": "De omvormer: de eigen modus van de HYXI. Deze integratie via P1: als de HYXI het verbruik zelf niet volgt.",
           "wear_cost": "Hoger = minder vaak laden en ontladen voor kleine prijsverschillen."
+        }
+      },
+      "solar": {
+        "title": "Zonnepanelen afknijpen",
+        "description": "Optioneel. Bij een negatieve inkoopprijs zet de planner de zon uit; bij een negatieve terugleverprijs knijpt hij de zon zo ver terug dat er niets wordt teruggeleverd. Leeg laten = niet afknijpen.",
+        "data": {
+          "pv_limit_entity": "Begrenzing PV-omvormer",
+          "pv_power": "Vermogen PV-omvormer",
+          "pv_max_w": "Maximaal vermogen PV-omvormer"
+        },
+        "data_description": {
+          "pv_limit_entity": "De number-entiteit waarmee je het vermogen van de omvormer begrenst, bijvoorbeeld de SolarEdge 'active power limit' in procent. In procent = procent van het maximum hieronder.",
+          "pv_power": "Huidige productie van de PV-omvormer. Optioneel, maar dan regelt de begrenzer sneller en preciezer.",
+          "pv_max_w": "Het vermogen dat bij 100 % hoort, bijvoorbeeld 10000 W."
         }
       }
     },
@@ -252,6 +281,9 @@
       },
       "load_history_hours": {
         "name": "Uren verbruiksgeschiedenis"
+      },
+      "pv_limit": {
+        "name": "Begrenzing zonnepanelen"
       }
     },
     "switch": {

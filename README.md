@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.2.0, test)
+# HYXI Energieplanner (versie 0.3.0, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -48,6 +48,7 @@ staat ook **Geavanceerd** voor de fijnafstelling.
 | Doel | Kosten besparen, of zo veel mogelijk eigen verbruik. Optioneel een backup-reserve in %. |
 | Batterij | HYXI-omvormer, SOC-sensor (wordt herkend), bruikbare capaciteit, maximaal laad- en ontlaadvermogen, SOC-grenzen. |
 | Sensoren | Netvermogen (P1), huisverbruik en zonneprognose. Waar mogelijk ingevuld vanuit het Energy-dashboard. |
+| Zonnepanelen afknijpen | Optioneel: de begrenzing van de PV-omvormer (bijvoorbeeld SolarEdge in %), het productievermogen en het maximale vermogen (10000 W). |
 | Prijzen | Prijssensor, of die de kale of de all-in prijs geeft, opslag, energiebelasting, btw en de terugleverregeling. |
 
 ### Huisverbruik in jouw opstelling
@@ -96,6 +97,31 @@ formaten als hierboven. De planner gebruikt dan die prijs plus de vaste
 vergoeding of kosten uit *Terugleveren: vaste vergoeding of kosten*. Hij plant
 niet verder vooruit dan de laatste bekende terugleverprijs. Zonder die sensor
 wordt de terugleverprijs berekend uit de inkoopsensor.
+
+## Zonnepanelen afknijpen
+
+Optioneel, in te stellen in de wizard of later via Configureren → *Zonnepanelen
+afknijpen*. Werkt als prijsbewaker, los van het plan, en kijkt elke tick naar de
+prijs van dit kwartier en de P1-meter:
+
+| Situatie | Wat de planner doet |
+| :--- | :--- |
+| Inkoopprijs negatief | Zon helemaal uit (0 %): afname uit het net levert dan geld op. |
+| Terugleverprijs negatief | Zon zo ver terug dat er niets wordt teruggeleverd (mikt op ongeveer 100 W afname). De batterij laadt eerst wat ze kan. |
+| Anders | Geen begrenzing (100 %). |
+
+- Begrenzing in % is procent van het maximale vermogen dat je invult.
+- Er wordt naar beneden afgerond, hooguit elke 30 seconden geschreven, en alleen
+  bij een stap van minstens 3 %, of naar 0 of 100 %.
+- In testmodus wordt niets geschreven; de sensor *Begrenzing zonnepanelen* laat
+  zien wat de planner zou doen en waarom.
+- Planner uit of testmodus aan: wat de planner begrensde, wordt teruggezet op 100 %.
+- Het plan rekent mee: zon die bij een negatieve terugleverprijs nergens heen kan,
+  kost niets, en bij een negatieve inkoopprijs rekent het plan zonder zon. In het
+  plan-attribuut staat per kwartier `zon_afgeknepen_w`.
+
+Niet getest op echte hardware. Of de SolarEdge-integratie de begrenzing direct
+overneemt, en of vaak schrijven bezwaar heeft, moet in de praktijk blijken.
 
 ## Eerst testen
 
@@ -153,8 +179,9 @@ tegen gepland) en een apart tabblad voor de bediening.
 ## Volgende versies
 
 - **0.2**: gerealiseerde besparing per dag ten opzichte van geen batterij.
-- **0.3**: uitstelbare lasten (schakelaar, vermogen, duur, uiterste eindtijd) en
-  het afknijpen van de SolarEdge bij negatieve prijzen.
+- **0.3** (deze versie): afknijpen van de PV-omvormer bij negatieve prijzen.
+- Daarna: ideeën uit de HAEO-vergelijking, zoals netafname regelen bij laden uit
+  het net en een reserve als kosten in plaats van harde grens.
 
 ## Tests
 

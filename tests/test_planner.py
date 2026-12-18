@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 import importlib.util
 import sys
 from datetime import UTC, datetime, timedelta
@@ -149,3 +151,58 @@ def test_performance_48h():
     start = time.monotonic()
     planner.make_plan(slots(buys), PARAMS, 50, T0)
     assert time.monotonic() - start < 20
+
+
+
+def test_curtailment_negative_sell_price_costs_nothing() -> None:
+    """Met afknijpen kost zon die niet kwijt kan bij negatieve terugleverprijs niets."""
+    from custom_components.hyxi_planner.planner import (
+        BatteryParams, SlotInput, make_plan,
+    )
+    from datetime import datetime, timezone
+    start = datetime(2027, 5, 1, 12, tzinfo=timezone.utc)
+    params = BatteryParams(capacity_wh=20000, soc_min_pct=10, soc_max_pct=100,
+                           max_charge_w=5000, max_discharge_w=5000)
+    def slots(curtail):
+        return [SlotInput(start=start, buy=0.10, sell=-0.05, load_w=500, pv_w=9000,
+                          pv_curtailable=curtail)]
+    full = make_plan(slots(False), params, 100.0, start)  # batterij vol
+    cut = make_plan(slots(True), params, 100.0, start)
+    assert full.steps[0].cost > 0
+    assert cut.steps[0].cost == 0
+    assert cut.steps[0].pv_curtailed_w == pytest.approx(8500)
+    assert cut.steps[0].grid_w == 0
+
+
+def test_curtailment_negative_buy_price_switches_solar_off() -> None:
+    from custom_components.hyxi_planner.planner import (
+        BatteryParams, SlotInput, make_plan,
+    )
+    from datetime import datetime, timezone
+    start = datetime(2027, 5, 1, 12, tzinfo=timezone.utc)
+    params = BatteryParams(capacity_wh=20000, soc_min_pct=10, soc_max_pct=100,
+                           max_charge_w=5000, max_discharge_w=5000)
+    slot = SlotInput(start=start, buy=-0.02, sell=-0.10, load_w=500, pv_w=4000,
+                     pv_curtailable=True)
+    plan = make_plan([slot], params, 100.0, start)
+    step = plan.steps[0]
+    assert step.pv_w == 0 and step.pv_curtailed_w == pytest.approx(4000)
+    assert step.grid_w == pytest.approx(500)
+    assert step.cost < 0  # afname levert op
+
+
+def test_decide_pv_limit_rules() -> None:
+    from custom_components.hyxi_planner.curtail import decide_pv_limit, to_entity_value
+    assert decide_pv_limit(None, None, 10000, -500, 3000, 10000).limit_w == 10000
+    assert decide_pv_limit(-0.01, -0.1, 10000, -500, 3000, 10000).limit_w == 0
+    d = decide_pv_limit(0.20, 0.05, 10000, -3000, 6000, 10000)
+    assert d.limit_w == 10000 and not d.limiting
+    # Geen productiesensor: verder vanaf de huidige begrenzing.
+    d = decide_pv_limit(0.10, -0.02, 10000, -1000, None, 5000)
+    assert d.limit_w == pytest.approx(5000 + 0.8 * (-1100))
+    # Import: begrenzing gaat weer omhoog, nooit boven het maximum.
+    d = decide_pv_limit(0.10, -0.02, 10000, 3000, 9000, 9000)
+    assert d.limit_w == 10000
+    assert to_entity_value(4320, 10000, "%", 0, 100, 1) == 43
+    assert to_entity_value(4320, 10000, "W", 0, 10000, 10) == 4320
+    assert to_entity_value(10000, 10000, "%", 0, 100, 1) == 100
