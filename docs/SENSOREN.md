@@ -17,10 +17,10 @@ Het geldt voor deze opstelling:
 - **Apparaat**: het apparaat waar de sensor op staat. **Subapparaat van**: het
   apparaat waaronder dat apparaat hangt (in HA: "Verbonden via").
 - **Eenheid**: zoals HA hem toont.
-- **Entity-id**: alleen ingevuld als hij vaststaat (door jou bevestigd) of
-  rechtstreeks volgt uit een bevestigde id ("afgeleid"). Bij de HYXI staat er
-  geen: die id hangt af van hoe HA hem bij jou heeft aangemaakt, en die heb ik
-  niet kunnen zien.
+- **Entity-id**: "bevestigd" = door jou getoond. "uit de code" = de
+  HYXI-integratie zet de id zelf vast als `sensor.hyxi_<serienummer omvormer>_<sleutel>`,
+  ook voor de batterijsensoren. Jouw `sensor.hyxi_11902254700042_home_load`
+  bevestigt dat patroon. Alleen als je een id zelf hebt veranderd, wijkt hij af.
 
 Zo vind je een entity-id: **Instellingen → Apparaten en diensten → Apparaten**,
 open het apparaat, klik op de sensor en dan op het tandwiel. Daar staat
@@ -45,7 +45,7 @@ typen en kies de regel met het juiste apparaat eronder.
 | Veld in de planner | Sensornaam / waarde | Apparaat | Subapparaat van | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | HYXI-omvormer | (het apparaat) | **HYXI Hybrid Inverter** | – | – | – |
-| Laadtoestand (SOC) | **Batterij Laadstatus (SoC)** | Battery 15023254200092 | HYXI Hybrid Inverter | % | zelf opzoeken |
+| Laadtoestand (SOC) | **Batterij Laadstatus (SoC)** | Battery 15023254200092 | HYXI Hybrid Inverter | % | `sensor.hyxi_11902254700042_batsoc` (uit de code) |
 | Bruikbare capaciteit | **20000** | – | – | Wh | – |
 | Maximaal laadvermogen | Wat de batterij mag laden (datablad) | – | – | W | – |
 | Maximaal ontlaadvermogen | Idem, ontladen. De omvormer kan 12 kW. | – | – | W | – |
@@ -59,9 +59,9 @@ De HYXI-omvormer en de SOC worden meestal vanzelf ingevuld.
 | Veld in de planner | Sensornaam | Apparaat | Subapparaat van | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Netvermogen (P1) | **Netvermogen** | **Slimmelezer** | – | W | zelf opzoeken |
-| Huisverbruik | **Je eigen template-sensor** (zie onder) | – (helper) | – | W | wat je hem noemt |
-| Zonneprognose | Je zonneprognose-dienst uit het Energie-dashboard | – | – | – | – |
-| Batterijvermogen | **Batterijvermogen** | Battery 15023254200092 | HYXI Hybrid Inverter | W | zelf opzoeken |
+| Huisverbruik | **Huisverbruik netto AC power** (jouw template-helper) | HYXI Hybrid Inverter | – | W | `sensor.garage_hyxi_hybrid_inverter_huisverbruik_netto_ac_power` (bevestigd) |
+| Zonneprognose | **Solcast Solar** (staat in je Energie-dashboard) | – | – | – | – |
+| Batterijvermogen | **Batterijvermogen** | Battery 15023254200092 | HYXI Hybrid Inverter | W | `sensor.hyxi_11902254700042_pbat` (uit de code) |
 | Teken batterijvermogen | **+ is ontladen** | – | – | – | – |
 
 Toelichting per regel:
@@ -70,14 +70,18 @@ Toelichting per regel:
   **Slimmelezer**, de P1-meter waarop Frank afrekent. Afname is positief
   (je grafiek: 's nachts +1,5 kW, overdag negatief bij teruglevering). Zet
   daarom **Netvermogen omdraaien uit**. Kies je toch **Netvermogen** van de
-  HYXI Hybrid Inverter (eenheid W, meet bij jou hetzelfde), dan moet omdraaien
-  **aan**: daar is teruglevering positief.
-- **Huisverbruik**: niet **Huisverbruik** of **Off-grid vermogen** van de HYXI.
-  Die meten de backup-uitgang, en daar zit ook de SolarEdge op. Overdag zijn ze
-  dus *huis min zon*.
+  HYXI Hybrid Inverter (`sensor.hyxi_11902254700042_gridp`, W, meet bij jou
+  hetzelfde), dan moet omdraaien **aan**: daar is teruglevering positief.
+- **Huisverbruik**: je helper *Huisverbruik netto AC power* telt HYXI
+  Huisverbruik en SolarEdge AC Power op. Dat is het echte verbruik van het huis,
+  precies wat de planner nodig heeft (het woord "netto" in de naam klopt dus
+  niet helemaal, maar dat maakt niet uit). Kies **niet** Huisverbruik
+  (`sensor.hyxi_11902254700042_home_load`) of Off-grid vermogen van de HYXI
+  zelf: die meten de backup-uitgang, en daar zit ook de SolarEdge op. Overdag
+  zijn ze dus *huis min zon*.
 - **Zonneprognose**: dit is geen sensor maar de integratie die in het
-  Energie-dashboard bij je zonnepanelen als prognose staat (bijvoorbeeld
-  Forecast.Solar of Solcast). De wizard vult hem daar vandaan voor in.
+  Energie-dashboard bij je zonnepanelen als prognose staat. Bij jou is dat
+  Solcast Solar. De wizard vult hem daar vandaan voor in.
 - **Batterijvermogen**: precies deze naam, zonder toevoeging. Hij wordt
   positief en negatief. **Niet** "Batterijvermogen (Raw)", en niet
   "Batterij Opladen" of "Batterij Ontladen" (die zijn altijd positief).
@@ -85,18 +89,19 @@ Toelichting per regel:
 
 ### Template-sensor voor echt huisverbruik
 
-Maak een template-sensor via **Instellingen → Apparaten en diensten → Helpers →
+Deze heb je al (*Huisverbruik netto AC power*, zelfde formule). Ter referentie:
+maak een template-sensor via **Instellingen → Apparaten en diensten → Helpers →
 Helper aanmaken → Template → Sensor**:
 
 ```jinja
-{{ states('sensor.VERVANG_hyxi_huisverbruik') | float(0)
+{{ states('sensor.hyxi_11902254700042_home_load') | float(0)
    + states('sensor.solaredge_i1_ac_power') | float(0) }}
 ```
 
 | In de template | Sensornaam | Apparaat | Subapparaat van | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `VERVANG_hyxi_huisverbruik` | **Huisverbruik** | HYXI Hybrid Inverter | – | W | zelf opzoeken |
-| `solaredge_i1_ac_power` | **AC Power** | Solaredge I1 | – | W | `sensor.solaredge_i1_ac_power` (afgeleid) |
+| `hyxi_11902254700042_home_load` | **Huisverbruik** | HYXI Hybrid Inverter | – | W | `sensor.hyxi_11902254700042_home_load` (bevestigd) |
+| `solaredge_i1_ac_power` | **AC Power** | Solaredge I1 | – | W | `sensor.solaredge_i1_ac_power` (bevestigd) |
 
 - Kies bij de SolarEdge **AC Power**, niet "AC Power A/B/C" (per fase) of
   "AC Power Factor".
@@ -111,7 +116,7 @@ uit de geschiedenis van deze sensor. Geef hem dus een paar dagen.
 | Veld in de planner | Sensornaam / waarde | Apparaat | Subapparaat van | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Begrenzing PV-omvormer | **Active Power Limit** (een *number*) | **Solaredge I1** | – | % (0–100) | `number.solaredge_i1_active_power_limit` (door jou bevestigd) |
-| Vermogen PV-omvormer | **AC Power** | Solaredge I1 | – | W | `sensor.solaredge_i1_ac_power` (afgeleid) |
+| Vermogen PV-omvormer | **AC Power** | Solaredge I1 | – | W | `sensor.solaredge_i1_ac_power` (bevestigd) |
 | Maximaal vermogen PV-omvormer | **10000** | – | – | W | – |
 
 Let op, er zijn drie entiteiten die "Active Power Limit" heten:
