@@ -1,13 +1,24 @@
 {
   "domain": "hyxi_planner",
   "name": "HYXI Energieplanner",
-  "after_dependencies": ["hyxi_cloud", "nordpool"],
-  "codeowners": [],
+  "after_dependencies": [
+    "hyxi_cloud",
+    "nordpool"
+  ],
+  "codeowners": [
+    "@MEOoms"
+  ],
   "config_flow": true,
-  "dependencies": ["energy", "frontend", "http", "recorder"],
-  "documentation": "https://github.com/MEOoms/hyxi-planner",
+  "dependencies": [
+    "energy",
+    "frontend",
+    "http",
+    "recorder"
+  ],
+  "documentation": "https://github.com/MEOoms/ha-hyxi-planner",
   "integration_type": "service",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/MEOoms/ha-hyxi-planner/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.4.0"
