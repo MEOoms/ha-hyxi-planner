@@ -45,7 +45,7 @@ De HYXI-integratie maakt vier apparaten aan:
 
 | Veld in de planner | Kies | Apparaat | Toelichting |
 | :--- | :--- | :--- | :--- |
-| Netvermogen (P1) | **Een eigen template-sensor voor de SlimmeLezer** (zie hieronder) | – | De P1-meter is de meter waarop Frank afrekent. De SlimmeLezer geeft afname en teruglevering als twee aparte sensoren, allebei positief en in kW. De template maakt daar één sensor van in W, met afname positief. **Netvermogen omdraaien** moet dan **uit**. Alternatief: **Netvermogen** van de HYXI Hybrid Inverter meet bij jouw bekabeling hetzelfde, maar daar is teruglevering positief (omdraaien dan **aan**). |
+| Netvermogen (P1) | **Netvermogen** | Slimmelezer (Meterkast) | Let op: de HYXI Hybrid Inverter heeft ook een sensor "Netvermogen". Kies die van het apparaat **Slimmelezer**. Dat is de P1-meter waarop Frank afrekent. Hij is in W en afname is positief ('s nachts zo'n 1,5 kW, overdag bij teruglevering negatief). **Netvermogen omdraaien** moet daarom **uit**. Kies je toch de HYXI-sensor, dan moet omdraaien **aan**: daar is teruglevering positief. |
 | Huisverbruik | **Een eigen template-sensor** (zie hieronder) | – | Niet "Huisverbruik" of "Off-grid vermogen" van de HYXI: die meten de backup-uitgang, en daar zit ook de SolarEdge op. Overdag zijn ze dus *huis min zon*. |
 | Zonneprognose | Je zonneprognose uit het Energie-dashboard | – | Bijvoorbeeld Forecast.Solar of Solcast. |
 | Batterijvermogen | De sensor met weergavenaam **Batterijvermogen** (precies zo, zonder toevoeging) | Battery 1502… | In W, wordt positief en negatief. Dus **niet** "Batterijvermogen (Raw)", en niet "Batterij Opladen" of "Batterij Ontladen": die laatste twee zijn altijd positief. De entity-id zoek je op zoals hierboven beschreven. |
@@ -53,7 +53,9 @@ De HYXI-integratie maakt vier apparaten aan:
 
 ### Template-sensor voor het netvermogen (SlimmeLezer)
 
-Maak een template-sensor via **Instellingen → Apparaten en diensten → Helpers →
+Alleen nodig als je SlimmeLezer **geen** sensor Netvermogen heeft, maar alleen
+Power Consumed en Power Produced (de standaard-ESPHome-configuratie). Maak dan een
+template-sensor via **Instellingen → Apparaten en diensten → Helpers →
 Helper aanmaken → Template → Sensor**:
 
 ```jinja
