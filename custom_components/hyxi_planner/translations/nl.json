@@ -36,12 +36,16 @@
         "data": {
           "grid_power": "Netvermogen (P1)",
           "load_power": "Huisverbruik",
-          "pv_forecast_entries": "Zonneprognose"
+          "pv_forecast_entries": "Zonneprognose",
+          "battery_power": "Batterijvermogen",
+          "battery_power_sign": "Teken batterijvermogen"
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
           "load_power": "Echt verbruik van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Let op: zit je PV-omvormer op de backup-poort van de HYXI, dan is 'home load' van de HYXI huis min zon en dus niet geschikt. Leeg = vast verbruik (Geavanceerd).",
-          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
+          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard.",
+          "battery_power": "Vermogen van de batterij, voor de werkelijke besparing. Optioneel; zonder deze sensor is er geen besparingsteller.",
+          "battery_power_sign": "Kijk tijdens ontladen ('s avonds): is de waarde dan positief, kies '+ is ontladen'."
         }
       },
       "prices": {
@@ -137,12 +141,16 @@
         "data": {
           "grid_power": "Netvermogen (P1)",
           "load_power": "Huisverbruik",
-          "pv_forecast_entries": "Zonneprognose"
+          "pv_forecast_entries": "Zonneprognose",
+          "battery_power": "Batterijvermogen",
+          "battery_power_sign": "Teken batterijvermogen"
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
           "load_power": "Echt verbruik van het hele huis, met geschiedenis. Hieruit leert de planner je verbruik per weekdag en uur. Let op: zit je PV-omvormer op de backup-poort van de HYXI, dan is 'home load' van de HYXI huis min zon en dus niet geschikt. Leeg = vast verbruik (Geavanceerd).",
-          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
+          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard.",
+          "battery_power": "Vermogen van de batterij, voor de werkelijke besparing. Optioneel; zonder deze sensor is er geen besparingsteller.",
+          "battery_power_sign": "Kijk tijdens ontladen ('s avonds): is de waarde dan positief, kies '+ is ontladen'."
         }
       },
       "prices": {
@@ -236,6 +244,12 @@
         "native": "De omvormer",
         "p1": "Deze integratie via P1"
       }
+    },
+    "battery_power_sign": {
+      "options": {
+        "discharge_positive": "+ is ontladen",
+        "charge_positive": "+ is laden"
+      }
     }
   },
   "entity": {
@@ -284,6 +298,12 @@
       },
       "pv_limit": {
         "name": "Begrenzing zonnepanelen"
+      },
+      "savings_today": {
+        "name": "Bespaard vandaag"
+      },
+      "savings_total": {
+        "name": "Bespaard totaal"
       }
     },
     "switch": {
@@ -302,6 +322,9 @@
     "button": {
       "replan": {
         "name": "Nu opnieuw plannen"
+      },
+      "reset_savings": {
+        "name": "Totale besparing opnieuw beginnen"
       }
     }
   }

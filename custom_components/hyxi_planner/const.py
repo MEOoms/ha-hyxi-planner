@@ -24,6 +24,10 @@ CONF_SOC_MAX = "soc_max"
 CONF_GRID_POWER = "grid_power"
 CONF_LOAD_POWER = "load_power"
 CONF_PV_FORECAST_ENTRIES = "pv_forecast_entries"
+CONF_BATTERY_POWER = "battery_power"
+CONF_BATTERY_SIGN = "battery_power_sign"
+SIGN_DISCHARGE_POSITIVE = "discharge_positive"
+SIGN_CHARGE_POSITIVE = "charge_positive"
 
 # ── Zonnepanelen afknijpen (optioneel) ────────────────────────────────────
 CONF_PV_LIMIT_ENTITY = "pv_limit_entity"
@@ -69,6 +73,7 @@ DEFAULTS: dict[str, object] = {
     CONF_SOC_MIN: 10,
     CONF_SOC_MAX: 100,
     CONF_PV_MAX_W: 10000,
+    CONF_BATTERY_SIGN: SIGN_DISCHARGE_POSITIVE,
     CONF_PRICE_TYPE: "spot",
     CONF_PRICE_UNIT: PRICE_UNIT_AUTO,
     CONF_MARKUP: 0.0,
@@ -124,8 +129,5 @@ MODE_SELF_CONSUME = "self_consume"
 # Zonnebegrenzer: niet vaker schrijven dan dit, en alleen bij een merkbare stap.
 PV_WRITE_MIN_INTERVAL_S = 30
 PV_WRITE_MIN_STEP_PCT = 3.0
-# Bij negatieve terugleverprijs mikken op een klein beetje afname i.p.v. teruglevering.
-PV_TARGET_IMPORT_W = 100
-PV_GAIN = 0.8
 
 SIGNAL_UPDATE = f"{DOMAIN}_update_{{}}"

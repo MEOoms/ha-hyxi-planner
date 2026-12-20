@@ -56,6 +56,13 @@ views:
                 name: Zonder batterij
               - entity: sensor.hyxi_energieplanner_verwachte_besparing
                 name: Besparing
+          - type: markdown
+            title: Werkelijk bespaard door de batterij
+            content: >-
+              {% set t = 'sensor.hyxi_energieplanner_bespaard_totaal' %}
+              Vandaag: **€ {{ ('%.2f' | format(states('sensor.hyxi_energieplanner_bespaard_vandaag') | float(0))) | replace('.', ',') }}**
+
+              Sinds {{ state_attr(t, 'sinds_tekst') or 'start' }}: **€ {{ ('%.2f' | format(states(t) | float(0))) | replace('.', ',') }}**
           - type: history-graph
             title: Laadtoestand, echt en gepland
             hours_to_show: 24
@@ -78,6 +85,7 @@ views:
         entities:
           - entity: switch.hyxi_energieplanner_planner_actief
           - entity: switch.hyxi_energieplanner_testmodus
+          - entity: button.hyxi_energieplanner_totale_besparing_opnieuw_beginnen
           - entity: button.hyxi_energieplanner_nu_opnieuw_plannen
           - entity: sensor.hyxi_energieplanner_volgende_keer_laden_uit_net
           - entity: sensor.hyxi_energieplanner_uren_verbruiksgeschiedenis

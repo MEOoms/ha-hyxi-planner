@@ -422,3 +422,31 @@ async def test_solar_step_in_options(hass: HomeAssistant, hyxi) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["pv_limit_entity"] == PV_LIMIT
+
+
+async def test_real_savings_sensors(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    assert hass.states.get("sensor.hyxi_energieplanner_bespaard_vandaag").state == "unavailable"
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "battery_power": "sensor.bat", "battery_power_sign": "discharge_positive"}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    hass.states.async_set("sensor.bat", "2000", {"unit_of_measurement": "W"})
+    step = runtime.current_step()
+    runtime._count_savings(0.0, 0.0)
+    runtime._count_savings(60.0, 0.0)
+    expected = 2.0 * 60 / 3600 * step.buy
+    assert runtime.savings.state.today_eur == pytest.approx(expected)
+    runtime.notify()
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.hyxi_energieplanner_bespaard_totaal")
+    assert float(state.state) == pytest.approx(round(expected, 4))
+    assert state.attributes["sinds_tekst"]
+    await hass.services.async_call(
+        "button", "press",
+        {"entity_id": "button.hyxi_energieplanner_totale_besparing_opnieuw_beginnen"}, blocking=True,
+    )
+    assert runtime.savings.state.total_eur == 0
+    assert runtime.savings.state.today_eur == pytest.approx(expected)

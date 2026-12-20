@@ -54,6 +54,10 @@ from .const import (
     CONF_PV_FORECAST_ENTRIES,
     CONF_PV_LIMIT_ENTITY,
     CONF_PV_MAX_W,
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SIGN,
+    SIGN_CHARGE_POSITIVE,
+    SIGN_DISCHARGE_POSITIVE,
     CONF_PV_POWER,
     CONF_RESERVE_PCT,
     CONF_SELF_USE_MODE,
@@ -88,6 +92,7 @@ _OPTIONAL_ENTITY_KEYS = (
     CONF_EXPORT_PRICE_SENSOR,
     CONF_PV_LIMIT_ENTITY,
     CONF_PV_POWER,
+    CONF_BATTERY_POWER,
 )
 
 
@@ -149,6 +154,12 @@ def sensors_schema(forecast_options: list[selector.SelectOptionDict]) -> vol.Sch
             selector.EntitySelectorConfig(domain="sensor", device_class="power")
         ),
     }
+    fields[vol.Optional(CONF_BATTERY_POWER)] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor", device_class="power")
+    )
+    fields[vol.Optional(CONF_BATTERY_SIGN)] = _select(
+        [SIGN_DISCHARGE_POSITIVE, SIGN_CHARGE_POSITIVE], CONF_BATTERY_SIGN
+    )
     if forecast_options:
         fields[vol.Optional(CONF_PV_FORECAST_ENTRIES)] = selector.SelectSelector(
             selector.SelectSelectorConfig(

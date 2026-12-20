@@ -21,6 +21,16 @@ planner = importlib.util.module_from_spec(_spec)
 sys.modules["hp_planner"] = planner
 _spec.loader.exec_module(planner)
 
+_sspec = importlib.util.spec_from_file_location("hp_savings", _PATH.with_name("savings.py"))
+_savings = importlib.util.module_from_spec(_sspec)
+sys.modules["hp_savings"] = _savings
+_sspec.loader.exec_module(_savings)
+
+_cspec = importlib.util.spec_from_file_location("hp_curtail", _PATH.with_name("curtail.py"))
+_curtail = importlib.util.module_from_spec(_cspec)
+sys.modules["hp_curtail"] = _curtail
+_cspec.loader.exec_module(_curtail)
+
 T0 = datetime(2027, 1, 15, 0, 0, tzinfo=UTC)
 
 
@@ -156,9 +166,7 @@ def test_performance_48h():
 
 def test_curtailment_negative_sell_price_costs_nothing() -> None:
     """Met afknijpen kost zon die niet kwijt kan bij negatieve terugleverprijs niets."""
-    from custom_components.hyxi_planner.planner import (
-        BatteryParams, SlotInput, make_plan,
-    )
+    BatteryParams, SlotInput, make_plan = planner.BatteryParams, planner.SlotInput, planner.make_plan
     from datetime import datetime, timezone
     start = datetime(2027, 5, 1, 12, tzinfo=timezone.utc)
     params = BatteryParams(capacity_wh=20000, soc_min_pct=10, soc_max_pct=100,
@@ -175,9 +183,7 @@ def test_curtailment_negative_sell_price_costs_nothing() -> None:
 
 
 def test_curtailment_negative_buy_price_switches_solar_off() -> None:
-    from custom_components.hyxi_planner.planner import (
-        BatteryParams, SlotInput, make_plan,
-    )
+    BatteryParams, SlotInput, make_plan = planner.BatteryParams, planner.SlotInput, planner.make_plan
     from datetime import datetime, timezone
     start = datetime(2027, 5, 1, 12, tzinfo=timezone.utc)
     params = BatteryParams(capacity_wh=20000, soc_min_pct=10, soc_max_pct=100,
@@ -192,7 +198,7 @@ def test_curtailment_negative_buy_price_switches_solar_off() -> None:
 
 
 def test_decide_pv_limit_rules() -> None:
-    from custom_components.hyxi_planner.curtail import decide_pv_limit, to_entity_value
+    decide_pv_limit, to_entity_value = _curtail.decide_pv_limit, _curtail.to_entity_value
     assert decide_pv_limit(None, None, 10000, -500, 3000, 10000).limit_w == 10000
     assert decide_pv_limit(-0.01, -0.1, 10000, -500, 3000, 10000).limit_w == 0
     d = decide_pv_limit(0.20, 0.05, 10000, -3000, 6000, 10000)
@@ -206,3 +212,38 @@ def test_decide_pv_limit_rules() -> None:
     assert to_entity_value(4320, 10000, "%", 0, 100, 1) == 43
     assert to_entity_value(4320, 10000, "W", 0, 10000, 10) == 4320
     assert to_entity_value(10000, 10000, "%", 0, 100, 1) == 100
+
+
+def test_savings_tracker_counts_discharge_and_charge() -> None:
+    from datetime import date, datetime, timezone
+    SavingsState, SavingsTracker = _savings.SavingsState, _savings.SavingsTracker
+    now = datetime(2027, 1, 5, 18, tzinfo=timezone.utc)
+    tr = SavingsTracker(SavingsState(day=date(2027, 1, 5)))
+    # Avond: batterij levert 2 kW, net 0. Zonder batterij 2 kW afname a 0,40.
+    tr.add_sample(0, 0, 2000, 0.40, 0.10, now)
+    gained = tr.add_sample(60, 0, 2000, 0.40, 0.10, now)
+    assert gained == pytest.approx(2 * 60 / 3600 * 0.40)
+    # Nacht: 1 uur laden met 3 kW a 0,10 kost 0,30.
+    tr.add_sample(7200, 3000, -3000, 0.10, 0.0, now)  # gat > 120 s: telt niet
+    tr.add_sample(7260, 3000, -3000, 0.10, 0.0, now)
+    assert tr.state.total_eur == pytest.approx(2 * 60 / 3600 * 0.40 - 3 * 60 / 3600 * 0.10)
+    assert tr.state.since == now
+    # Ontbrekende waarde: volgend stukje telt niet.
+    tr.add_sample(7320, None, -3000, 0.10, 0.0, now)
+    assert tr.add_sample(7380, 3000, -3000, 0.10, 0.0, now) == 0.0
+
+
+def test_savings_day_roll_and_restore() -> None:
+    from datetime import date, datetime, timezone
+    SavingsState, SavingsTracker = _savings.SavingsState, _savings.SavingsTracker
+    st = SavingsState(day=date(2027, 1, 5), today_eur=1.2, total_eur=5.0,
+                      since=datetime(2027, 1, 1, tzinfo=timezone.utc))
+    tr = SavingsTracker(st)
+    tr.roll_day(date(2027, 1, 6))
+    assert tr.state.today_eur == 0 and tr.state.total_eur == 5.0
+    back = SavingsState.from_dict(st.as_dict(), date(2027, 1, 6))
+    assert back.total_eur == 5.0 and back.since == st.since and back.today_eur == 0
+    back = SavingsState.from_dict({**st.as_dict(), "day": "2027-01-06", "today_eur": 0.5}, date(2027, 1, 6))
+    assert back.today_eur == 0.5
+    tr.reset_total(datetime(2027, 1, 6, tzinfo=timezone.utc))
+    assert tr.state.total_eur == 0 and tr.state.since.day == 6

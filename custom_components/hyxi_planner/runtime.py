@@ -16,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -24,9 +25,13 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import PowerConverter
 
-from . import curtail, forecast, prices
+from . import curtail, forecast, prices, savings
 from .const import (
     CONF_ALLOW_EXPORT_DISCHARGE,
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SIGN,
+    SIGN_CHARGE_POSITIVE,
+    DOMAIN,
     CONF_CAPACITY_WH,
     CONF_CHARGE_EFF,
     CONF_DEADBAND_W,
@@ -181,6 +186,13 @@ class PlannerRuntime:
         self.pv_error: str | None = None
         self._pv_last_write = -1e9
         self._pv_touched = False  # wij hebben de begrenzing veranderd
+        # Werkelijke besparing
+        self.savings = savings.SavingsTracker(
+            savings.SavingsState(day=dt_util.now().date())
+        )
+        self._savings_store: Store = Store(
+            hass, 1, f"{DOMAIN}.{entry.entry_id}.besparing"
+        )
 
     # ── Instellingen ──────────────────────────────────────────────────────
 
@@ -201,6 +213,16 @@ class PlannerRuntime:
 
     async def async_start(self) -> None:
         hass = self.hass
+        stored = await self._savings_store.async_load()
+        if stored:
+            self.savings.state = savings.SavingsState.from_dict(
+                stored, dt_util.now().date()
+            )
+        self._unsubs.append(
+            async_track_time_change(
+                hass, self._on_midnight, hour=0, minute=0, second=0
+            )
+        )
         self._unsubs.append(
             async_track_time_change(
                 hass, self._on_replan_time, minute=[0, 15, 30, 45], second=5
@@ -238,6 +260,7 @@ class PlannerRuntime:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        await self._savings_store.async_save(self.savings.state.as_dict())
         await self.async_release()
 
     async def async_release(self) -> None:
@@ -476,6 +499,51 @@ class PlannerRuntime:
         self._p1.append((now, value))
         while self._p1 and self._p1[0][0] < now - _P1_WINDOW_S:
             self._p1.popleft()
+        self._count_savings(now, value)
+
+    # ── Werkelijke besparing ──────────────────────────────────────────────
+
+    @property
+    def savings_available(self) -> bool:
+        return bool(self.opt(CONF_BATTERY_POWER)) and self.opt(CONF_GOAL) != GOAL_SELF_CONSUMPTION
+
+    def battery_w(self) -> float | None:
+        """Batterijvermogen in W, + is ontladen."""
+        entity = self.opt(CONF_BATTERY_POWER)
+        if not entity:
+            return None
+        value = _power_w(self.hass.states.get(entity))
+        if value is None:
+            return None
+        return -value if self.opt(CONF_BATTERY_SIGN) == SIGN_CHARGE_POSITIVE else value
+
+    def _count_savings(self, t_s: float, grid_w: float | None) -> None:
+        if not self.savings_available:
+            return
+        now = dt_util.now()
+        self.savings.roll_day(now.date())
+        step = self.current_step()
+        self.savings.add_sample(
+            t_s,
+            grid_w,
+            self.battery_w(),
+            step.buy if step else None,
+            step.sell if step else None,
+            now,
+        )
+        self._savings_store.async_delay_save(self.savings.state.as_dict, 60)
+
+    @callback
+    def _on_midnight(self, now: datetime) -> None:
+        self.savings.roll_day(dt_util.as_local(now).date())
+        self._savings_store.async_delay_save(self.savings.state.as_dict, 1)
+        self.notify()
+
+    async def async_reset_savings(self) -> None:
+        """Totale besparing op 0, startdatum vandaag."""
+        self.savings.reset_total(dt_util.now())
+        await self._savings_store.async_save(self.savings.state.as_dict())
+        self.notify()
 
     def grid_avg_w(self) -> float | None:
         """Gemiddelde netafname (W) over het laatste halve minuut, + is afname."""
@@ -514,6 +582,11 @@ class PlannerRuntime:
 
     async def async_tick(self) -> None:
         """Bepaal wat de batterij nu moet doen en stuur het (eens per tick)."""
+        # Ook zonder nieuwe P1-meting doortellen (de meter meldt alleen wijzigingen).
+        grid_now = _power_w(self.hass.states.get(self.opt(CONF_GRID_POWER)))
+        if grid_now is not None and self.opt(CONF_INVERT_GRID):
+            grid_now = -grid_now
+        self._count_savings(time.monotonic(), grid_now)
         if not self.enabled:
             self.status = STATUS_OFF
             self.desired = None

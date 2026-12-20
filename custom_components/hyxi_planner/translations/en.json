@@ -36,12 +36,16 @@
         "data": {
           "grid_power": "Netvermogen (P1)",
           "load_power": "Huisverbruik",
-          "pv_forecast_entries": "Zonneprognose"
+          "pv_forecast_entries": "Zonneprognose",
+          "battery_power": "Battery power",
+          "battery_power_sign": "Battery power sign"
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
           "load_power": "Real consumption of the whole house, with history. The planner learns your usage per weekday and hour from it. Note: if your PV inverter is on the HYXI backup port, the HYXI 'home load' is house minus solar and not suitable. Empty = fixed load (Advanced).",
-          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
+          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard.",
+          "battery_power": "Battery power, used for the real savings. Optional; without it there is no savings counter.",
+          "battery_power_sign": "Check while discharging (evening): if the value is positive, choose '+ is discharging'."
         }
       },
       "prices": {
@@ -137,12 +141,16 @@
         "data": {
           "grid_power": "Netvermogen (P1)",
           "load_power": "Huisverbruik",
-          "pv_forecast_entries": "Zonneprognose"
+          "pv_forecast_entries": "Zonneprognose",
+          "battery_power": "Battery power",
+          "battery_power_sign": "Battery power sign"
         },
         "data_description": {
           "grid_power": "Positief bij afname, negatief bij teruglevering. Omdraaien kan bij Geavanceerd.",
           "load_power": "Real consumption of the whole house, with history. The planner learns your usage per weekday and hour from it. Note: if your PV inverter is on the HYXI backup port, the HYXI 'home load' is house minus solar and not suitable. Empty = fixed load (Advanced).",
-          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard."
+          "pv_forecast_entries": "Dezelfde prognose-integraties als in het Energy-dashboard.",
+          "battery_power": "Battery power, used for the real savings. Optional; without it there is no savings counter.",
+          "battery_power_sign": "Check while discharging (evening): if the value is positive, choose '+ is discharging'."
         }
       },
       "prices": {
@@ -236,6 +244,12 @@
         "native": "De omvormer",
         "p1": "Deze integratie via P1"
       }
+    },
+    "battery_power_sign": {
+      "options": {
+        "discharge_positive": "+ is discharging",
+        "charge_positive": "+ is charging"
+      }
     }
   },
   "entity": {
@@ -284,6 +298,12 @@
       },
       "pv_limit": {
         "name": "Begrenzing zonnepanelen"
+      },
+      "savings_today": {
+        "name": "Bespaard vandaag"
+      },
+      "savings_total": {
+        "name": "Bespaard totaal"
       }
     },
     "switch": {
@@ -302,6 +322,9 @@
     "button": {
       "replan": {
         "name": "Nu opnieuw plannen"
+      },
+      "reset_savings": {
+        "name": "Totale besparing opnieuw beginnen"
       }
     }
   }

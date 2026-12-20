@@ -17,7 +17,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .const import PV_GAIN, PV_TARGET_IMPORT_W
+# Bij negatieve terugleverprijs mikken op een klein beetje afname i.p.v. teruglevering.
+PV_TARGET_IMPORT_W = 100
+PV_GAIN = 0.8
 
 
 @dataclass(frozen=True)

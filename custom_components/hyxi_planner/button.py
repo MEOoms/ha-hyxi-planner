@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -16,7 +17,9 @@ async def async_setup_entry(
     entry: PlannerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([ReplanButton(entry.runtime_data)])
+    async_add_entities(
+        [ReplanButton(entry.runtime_data), ResetSavingsButton(entry.runtime_data)]
+    )
 
 
 class ReplanButton(PlannerEntity, ButtonEntity):
@@ -27,3 +30,15 @@ class ReplanButton(PlannerEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.runtime.async_replan()
+
+
+class ResetSavingsButton(PlannerEntity, ButtonEntity):
+    """Zet de totale besparing op 0 en begin vanaf vandaag opnieuw te tellen."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, runtime: PlannerRuntime) -> None:
+        super().__init__(runtime, "reset_savings")
+
+    async def async_press(self) -> None:
+        await self.runtime.async_reset_savings()

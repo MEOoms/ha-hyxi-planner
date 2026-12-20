@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.3.0, test)
+# HYXI Energieplanner (versie 0.4.0, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -122,6 +122,25 @@ prijs van dit kwartier en de P1-meter:
 
 Niet getest op echte hardware. Of de SolarEdge-integratie de begrenzing direct
 overneemt, en of vaak schrijven bezwaar heeft, moet in de praktijk blijken.
+
+## Werkelijke besparing
+
+Twee sensoren: **Bespaard vandaag** (om middernacht terug naar 0) en **Bespaard
+totaal** (met attribuut `sinds_tekst`, de startdatum). De knop *Totale besparing
+opnieuw beginnen* zet het totaal op 0 met vandaag als nieuwe startdatum.
+
+Hoe het telt: bij elke P1-meting (en elke 15 seconden) vergelijkt de planner wat
+je werkelijk van of naar het net stuurde met wat het zonder batterij was geweest
+(netvermogen plus wat de batterij leverde, of min wat ze opnam), met de inkoop- en
+terugleverprijs van dat kwartier. Laadverliezen tellen dus mee.
+
+- Nodig: bij Sensoren een **batterijvermogen**-sensor en het juiste **teken**.
+  Controleer 's avonds tijdens ontladen of de waarde positief is. Het teken van
+  het HYXI-batterijvermogen over Modbus is volgens de HYXI-integratie zelf nog
+  niet bevestigd.
+- Laden vandaag voor morgen telt vandaag als kosten en morgen als besparing.
+  Een losse dag kan dus negatief zijn; het totaal is wat telt.
+- Alleen bij het doel *kosten besparen*.
 
 ## Eerst testen
 

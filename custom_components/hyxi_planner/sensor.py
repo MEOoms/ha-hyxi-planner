@@ -43,6 +43,8 @@ async def async_setup_entry(
             PlannedSocSensor(runtime),
             NextChargeSensor(runtime),
             ProfileSamplesSensor(runtime),
+            SavingsTodaySensor(runtime),
+            SavingsTotalSensor(runtime),
         ]
     )
     if runtime.pv_control_configured:
@@ -255,4 +257,54 @@ class PvLimitSensor(PlannerEntity, SensorEntity):
             "laatst_geschreven": rt.pv_written,
             "geschreven_om": rt.pv_written_at.isoformat() if rt.pv_written_at else None,
             "fout": rt.pv_error,
+        }
+
+
+class _SavingsSensor(PlannerEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
+
+    @property
+    def available(self) -> bool:
+        return self.runtime.savings_available
+
+
+class SavingsTodaySensor(_SavingsSensor):
+    """Werkelijk bespaard door de batterij vandaag; om middernacht terug naar 0."""
+
+    def __init__(self, runtime: PlannerRuntime) -> None:
+        super().__init__(runtime, "savings_today")
+
+    @property
+    def native_value(self) -> float:
+        return round(self.runtime.savings.state.today_eur, 4)
+
+    @property
+    def last_reset(self) -> datetime:
+        return dt_util.start_of_local_day()
+
+
+class SavingsTotalSensor(_SavingsSensor):
+    """Werkelijk bespaard door de batterij sinds de startdatum."""
+
+    def __init__(self, runtime: PlannerRuntime) -> None:
+        super().__init__(runtime, "savings_total")
+
+    @property
+    def native_value(self) -> float:
+        return round(self.runtime.savings.state.total_eur, 4)
+
+    @property
+    def last_reset(self) -> datetime | None:
+        return self.runtime.savings.state.since
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        since = self.runtime.savings.state.since
+        local = dt_util.as_local(since) if since else None
+        return {
+            "sinds": local.isoformat() if local else None,
+            "sinds_tekst": local.strftime("%d-%m-%Y") if local else None,
         }
