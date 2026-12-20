@@ -58,7 +58,7 @@ De HYXI-omvormer en de SOC worden meestal vanzelf ingevuld.
 
 | Veld in de planner | Sensornaam | Apparaat | Subapparaat van | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Netvermogen (P1) | **Netvermogen** | **Slimmelezer** | – | W | zelf opzoeken |
+| Netvermogen (P1) | **Netvermogen** | **Slimmelezer** | – | W | `sensor.energy_grid_slimmelezer_power_consumed_slimmelezer_power_produced_net_power` (bevestigd) |
 | Huisverbruik | **Huisverbruik netto AC power** (jouw template-helper) | HYXI Hybrid Inverter | – | W | `sensor.garage_hyxi_hybrid_inverter_huisverbruik_netto_ac_power` (bevestigd) |
 | Zonneprognose | **Solcast Solar** (staat in je Energie-dashboard) | – | – | – | – |
 | Batterijvermogen | **Batterijvermogen** | Battery 15023254200092 | HYXI Hybrid Inverter | W | `sensor.hyxi_11902254700042_pbat` (uit de code) |
@@ -185,6 +185,8 @@ Controleer die voorstellen met de tabellen hierboven.
   plus de markt; de sensor heet "Huidige consumentenprijs". De eenheid geeft de
   dienst zelf door.
 - **SlimmeLezer**: de sensor Netvermogen (W, afname positief) volgt uit Marcels
-  geschiedenisgrafiek. De standaardconfiguratie van de SlimmeLezer heeft hem
+  geschiedenisgrafiek. Aan de entity-id te zien maakt Home Assistant hem zelf
+  uit Power Consumed min Power Produced (via de netinstellingen van het
+  Energie-dashboard). Dat is een afleiding uit de naam, niet nagekeken. De standaardconfiguratie van de SlimmeLezer heeft hem
   niet; die geeft alleen "Power Consumed" en "Power Produced" (kW, allebei
   positief).
