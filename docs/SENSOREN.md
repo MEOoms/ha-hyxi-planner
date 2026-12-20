@@ -6,9 +6,18 @@ het huis en de SolarEdge samen op de backup-uitgang. De HYXI wordt lokaal uitgel
 via Modbus met de HYXI-integratie (Veldkornet, v1.7.x). De SolarEdge loopt via
 SolarEdge Modbus Multi.
 
-De namen zijn de Nederlandse namen die de integraties zelf geven. Zoek ze op via
-**Instellingen → Apparaten en diensten → Entiteiten** en typ de naam in het
-zoekveld.
+De vetgedrukte namen zijn de **weergavenamen** die de HYXI-integratie zelf geeft
+(Nederlands). De entity-id (`sensor.…`) staat er bij de HYXI-sensoren niet bij,
+omdat die per installatie verschilt (hij bevat onder meer de apparaatnaam en kan
+door jezelf zijn aangepast). Zo vind je hem:
+
+1. Ga naar **Instellingen → Apparaten en diensten → Apparaten** en open het
+   apparaat uit de kolom *Apparaat* (bijvoorbeeld **Battery 1502…**).
+2. Klik bij *Sensoren* op de sensor met de vetgedrukte naam.
+3. Klik op het tandwiel. Het veld **Entiteit-ID** is de naam die je zoekt.
+
+In de wizard hoef je de id niet te typen: begin in het keuzeveld de weergavenaam
+te typen en kies de regel waaronder het juiste apparaat staat.
 
 ## HYXI-apparaten
 
@@ -39,7 +48,7 @@ De HYXI-integratie maakt vier apparaten aan:
 | Netvermogen (P1) | **Netvermogen** | HYXI Hybrid Inverter | Alles zit achter de HYXI, dus dit is je hele netaansluiting. **Let op het teken:** bij deze sensor is teruglevering positief. Zet daarom in **Geavanceerd → Netvermogen omdraaien** aan. Gebruik je liever je slimme meter (P1), kies dan die en controleer het teken: afname moet positief zijn. |
 | Huisverbruik | **Een eigen template-sensor** (zie hieronder) | – | Niet "Huisverbruik" of "Off-grid vermogen" van de HYXI: die meten de backup-uitgang, en daar zit ook de SolarEdge op. Overdag zijn ze dus *huis min zon*. |
 | Zonneprognose | Je zonneprognose uit het Energie-dashboard | – | Bijvoorbeeld Forecast.Solar of Solcast. |
-| Batterijvermogen | **Batterijvermogen** | Battery | Niet "(Raw)", niet "Batterij Opladen" of "Batterij Ontladen": die zijn altijd positief. |
+| Batterijvermogen | De sensor met weergavenaam **Batterijvermogen** (precies zo, zonder toevoeging) | Battery 1502… | In W, wordt positief en negatief. Dus **niet** "Batterijvermogen (Raw)", en niet "Batterij Opladen" of "Batterij Ontladen": die laatste twee zijn altijd positief. De entity-id zoek je op zoals hierboven beschreven. |
 | Teken batterijvermogen | **+ is ontladen** | – | Gecontroleerd door Marcel: positief als de batterij het huis voedt. |
 
 ### Template-sensor voor echt huisverbruik
