@@ -45,11 +45,35 @@ De HYXI-integratie maakt vier apparaten aan:
 
 | Veld in de planner | Kies | Apparaat | Toelichting |
 | :--- | :--- | :--- | :--- |
-| Netvermogen (P1) | **Netvermogen** | HYXI Hybrid Inverter | Alles zit achter de HYXI, dus dit is je hele netaansluiting. **Let op het teken:** bij deze sensor is teruglevering positief. Zet daarom in **Geavanceerd → Netvermogen omdraaien** aan. Gebruik je liever je slimme meter (P1), kies dan die en controleer het teken: afname moet positief zijn. |
+| Netvermogen (P1) | **Een eigen template-sensor voor de SlimmeLezer** (zie hieronder) | – | De P1-meter is de meter waarop Frank afrekent. De SlimmeLezer geeft afname en teruglevering als twee aparte sensoren, allebei positief en in kW. De template maakt daar één sensor van in W, met afname positief. **Netvermogen omdraaien** moet dan **uit**. Alternatief: **Netvermogen** van de HYXI Hybrid Inverter meet bij jouw bekabeling hetzelfde, maar daar is teruglevering positief (omdraaien dan **aan**). |
 | Huisverbruik | **Een eigen template-sensor** (zie hieronder) | – | Niet "Huisverbruik" of "Off-grid vermogen" van de HYXI: die meten de backup-uitgang, en daar zit ook de SolarEdge op. Overdag zijn ze dus *huis min zon*. |
 | Zonneprognose | Je zonneprognose uit het Energie-dashboard | – | Bijvoorbeeld Forecast.Solar of Solcast. |
 | Batterijvermogen | De sensor met weergavenaam **Batterijvermogen** (precies zo, zonder toevoeging) | Battery 1502… | In W, wordt positief en negatief. Dus **niet** "Batterijvermogen (Raw)", en niet "Batterij Opladen" of "Batterij Ontladen": die laatste twee zijn altijd positief. De entity-id zoek je op zoals hierboven beschreven. |
 | Teken batterijvermogen | **+ is ontladen** | – | Gecontroleerd door Marcel: positief als de batterij het huis voedt. |
+
+### Template-sensor voor het netvermogen (SlimmeLezer)
+
+Maak een template-sensor via **Instellingen → Apparaten en diensten → Helpers →
+Helper aanmaken → Template → Sensor**:
+
+```jinja
+{% set af = 'sensor.VERVANG_power_consumed' %}
+{% set terug = 'sensor.VERVANG_power_produced' %}
+{% if has_value(af) and has_value(terug) %}
+  {{ ((states(af) | float - states(terug) | float) * 1000) | round(0) }}
+{% else %}
+  {{ none }}
+{% endif %}
+```
+
+- `VERVANG_power_consumed`: **Power Consumed** van het apparaat SlimmeLezer
+  (waarschijnlijk `sensor.slimmelezer_power_consumed`).
+- `VERVANG_power_produced`: **Power Produced** van het apparaat SlimmeLezer
+  (waarschijnlijk `sensor.slimmelezer_power_produced`).
+- Eenheid **W**, apparaatklasse **Vermogen**, toestandsklasse **Meting**.
+- Is de SlimmeLezer even weg, dan wordt de sensor *onbekend* in plaats van 0.
+
+Controle: als je stroom afneemt is de sensor positief, bij teruglevering negatief.
 
 ### Template-sensor voor echt huisverbruik
 
