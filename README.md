@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.4.4, test)
+# HYXI Energieplanner (versie 0.4.5, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -33,7 +33,9 @@ blijft dus de enige die met de omvormer praat.
 2. Zet de **Energy Manager van de HYXI-integratie uit** (schakelaar op het
    apparaat *Energy Manager*). Anders weigert de HYXI-integratie onze commando's.
    De status toont dan *HYXI Energy Manager staat aan*.
-3. Kopieer de map `custom_components/hyxi_planner` naar de map
+3. Installeer via **HACS** (aangepaste repository
+   `https://github.com/MEOoms/ha-hyxi-planner`, type Integratie) en herstart.
+   Zonder HACS: kopieer de map `custom_components/hyxi_planner` naar de map
    `custom_components` van je Home Assistant en herstart.
 4. **Instellingen > Apparaten en diensten > Integratie toevoegen > HYXI
    Energieplanner** en loop de wizard door.
@@ -53,17 +55,25 @@ Welke sensor je waar kiest, staat per stap in [docs/SENSOREN.md](docs/SENSOREN.m
 | Zonnepanelen afknijpen | Optioneel: de begrenzing van de PV-omvormer (bijvoorbeeld SolarEdge in %), het productievermogen en het maximale vermogen (10000 W). |
 | Prijzen | Prijssensor, of die de kale of de all-in prijs geeft, opslag, energiebelasting, btw en de terugleverregeling. |
 
+### Netvermogen in jouw opstelling
+
+Gebruik **Netvermogen** van de Slimmelezer (P1-meter,
+`sensor.energy_grid_slimmelezer_power_consumed_slimmelezer_power_produced_net_power`):
+in W, afname positief. Zet **Netvermogen omdraaien** bij Geavanceerd dan **uit**.
+Het Netvermogen van de HYXI zelf meet hetzelfde, maar met teruglevering positief.
+
 ### Huisverbruik in jouw opstelling
 
 Het huis en de SolarEdge hangen samen op de backup-uitgang van de HYXI. Het
 vermogen op die uitgang is dan *verbruik min SolarEdge*. Het echte verbruik is dus
-dat vermogen plus de productie van de SolarEdge. Een voorbeeld van een
-template-sensor (Instellingen > Apparaten en diensten > Helpers > Template >
-Sensor):
+dat vermogen plus de productie van de SolarEdge. Die template-sensor bestaat al:
+*Huisverbruik netto AC power*
+(`sensor.garage_hyxi_hybrid_inverter_huisverbruik_netto_ac_power`). Ter referentie
+(Instellingen > Apparaten en diensten > Helpers > Template > Sensor):
 
 ```jinja
-{{ states('sensor.VERVANG_hyxi_backup_vermogen') | float(0)
-   + states('sensor.VERVANG_solaredge_ac_vermogen') | float(0) }}
+{{ states('sensor.hyxi_11902254700042_home_load') | float(0)
+   + states('sensor.solaredge_i1_ac_power') | float(0) }}
 ```
 
 Eenheid W, apparaatklasse *Vermogen*, toestandsklasse *Meting*. **Controleer het
@@ -204,7 +214,7 @@ tegen gepland) en een apart tabblad voor de bediening.
   zijn eigen modus.
 - De zonneprognose gebruikt dezelfde bron als het Energy-dashboard. Aanname: elke
   tijd in de prognose is het begin van een periode. Getest is alleen dat een lege
-  prognose werkt. Een echte Forecast.Solar- of Solcast-prognose is nog niet getest.
+  prognose werkt. Een echte Forecast.Solar- of Solcast-prognose (Solcast Solar is wat Marcel gebruikt) is nog niet getest.
 - De prijsformaten zijn getest met voorbeelddata, niet met jouw echte sensor. De
   route via de Nord Pool-integratie van Home Assistant zelf is nog niet getest.
 - Terugleveren: je krijgt *factor × kale prijs + vaste vergoeding*, zonder
@@ -215,10 +225,13 @@ tegen gepland) en een apart tabblad voor de bediening.
 
 ## Volgende versies
 
-- **0.2**: gerealiseerde besparing per dag ten opzichte van geen batterij.
-- **0.3** (deze versie): afknijpen van de PV-omvormer bij negatieve prijzen.
-- Daarna: ideeën uit de HAEO-vergelijking, zoals netafname regelen bij laden uit
-  het net en een reserve als kosten in plaats van harde grens.
+Gedaan: 0.2 tijdlijnkaart, 0.3 zonnepanelen afknijpen, 0.4 werkelijke besparing,
+kwartier- of uurprijs, minimaal huisverbruik en de sensorenlijst.
+
+Mogelijk later:
+- de afname-doelwaarde bij afknijpen laten afhangen van de prijzen, en fijnere stappen;
+- ideeën uit de HAEO-vergelijking, zoals netafname regelen bij laden uit het net
+  en een reserve als kosten in plaats van harde grens.
 
 ## Tests
 

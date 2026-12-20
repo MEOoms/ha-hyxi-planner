@@ -1,7 +1,8 @@
 # Dashboard voor HYXI Energieplanner.
 # Toevoegen: Instellingen > Dashboards > Dashboard toevoegen > Nieuw dashboard,
 # open het, kies rechtsboven het potlood > drie puntjes > Raw configuration editor
-# en plak dit bestand. Vervang sensor.hyxi_soc door jouw SOC-sensor.
+# en plak dit bestand. sensor.hyxi_11902254700042_batsoc is de SOC van Marcels HYXI;
+# heb je een andere omvormer, vervang dan het serienummer.
 title: Energieplanner
 views:
   - title: Overzicht
@@ -42,7 +43,7 @@ views:
                 name: Inkoop
               - entity: sensor.hyxi_energieplanner_terugleverprijs_nu
                 name: Teruglevering
-              - entity: sensor.hyxi_soc
+              - entity: sensor.hyxi_11902254700042_batsoc
                 name: SOC
               - entity: sensor.hyxi_energieplanner_geplande_laadtoestand
                 name: SOC volgens plan
@@ -67,7 +68,7 @@ views:
             title: Laadtoestand, echt en gepland
             hours_to_show: 24
             entities:
-              - entity: sensor.hyxi_soc
+              - entity: sensor.hyxi_11902254700042_batsoc
                 name: Echt
               - entity: sensor.hyxi_energieplanner_geplande_laadtoestand
                 name: Gepland
