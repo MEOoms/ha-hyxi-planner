@@ -43,6 +43,8 @@ staat ook **Geavanceerd** voor de fijnafstelling.
 
 ## De wizard
 
+Welke sensor je waar kiest, staat per stap in [docs/SENSOREN.md](docs/SENSOREN.md).
+
 | Stap | Wat je invult |
 | :--- | :--- |
 | Doel | Kosten besparen, of zo veel mogelijk eigen verbruik. Optioneel een backup-reserve in %. |
