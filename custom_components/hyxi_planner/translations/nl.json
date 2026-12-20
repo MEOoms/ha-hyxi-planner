@@ -196,11 +196,13 @@
           "deadband_w": "Dode zone",
           "tick_seconds": "Regelinterval",
           "mode_cooldown_seconds": "Minimale tijd tussen moduswissels",
-          "power_threshold_w": "Minimale vermogensverandering"
+          "power_threshold_w": "Minimale vermogensverandering",
+          "min_load_w": "Minimaal huisverbruik"
         },
         "data_description": {
           "self_use_mode": "De omvormer: de eigen modus van de HYXI. Deze integratie via P1: als de HYXI het verbruik zelf niet volgt.",
-          "wear_cost": "Hoger = minder vaak laden en ontladen voor kleine prijsverschillen."
+          "wear_cost": "Hoger = minder vaak laden en ontladen voor kleine prijsverschillen.",
+          "min_load_w": "De verbruiksprognose komt nooit onder deze waarde. Kies iets onder je laagste verbruik, bijvoorbeeld 100 W eronder. 0 = geen ondergrens."
         }
       },
       "solar": {

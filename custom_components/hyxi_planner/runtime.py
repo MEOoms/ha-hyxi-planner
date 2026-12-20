@@ -41,6 +41,7 @@ from .const import (
     CONF_EXPORT_OFFSET,
     CONF_EXPORT_PRICE_SENSOR,
     CONF_FALLBACK_LOAD_W,
+    CONF_MIN_LOAD_W,
     CONF_GOAL,
     CONF_GRID_POWER,
     CONF_HORIZON_H,
@@ -480,12 +481,17 @@ class PlannerRuntime:
         ):
             load_entity = self.opt(CONF_LOAD_POWER)
             fallback = float(self.opt(CONF_FALLBACK_LOAD_W))
+            min_load = float(self.opt(CONF_MIN_LOAD_W))
             if load_entity:
                 self._profile = await forecast.async_build_load_profile(
-                    self.hass, load_entity, int(self.opt(CONF_LOAD_WEEKS)), fallback
+                    self.hass,
+                    load_entity,
+                    int(self.opt(CONF_LOAD_WEEKS)),
+                    fallback,
+                    min_load,
                 )
             else:
-                self._profile = forecast.LoadProfile(fallback)
+                self._profile = forecast.LoadProfile(fallback, min_load)
             self._profile_built = now
         return self._profile
 

@@ -99,8 +99,9 @@ def pv_for_slot(
 class LoadProfile:
     """Gemiddeld huisverbruik per weekdag en uur, uit de recorder-statistieken."""
 
-    def __init__(self, fallback_w: float) -> None:
+    def __init__(self, fallback_w: float, min_w: float = 0.0) -> None:
         self.fallback_w = fallback_w
+        self.min_w = max(min_w, 0.0)
         self.by_weekday_hour: dict[tuple[int, int], float] = {}
         self.by_hour: dict[int, float] = {}
         self.overall: float | None = None
@@ -131,11 +132,15 @@ class LoadProfile:
             value = self.overall
         if value is None:
             value = self.fallback_w
-        return max(value, 0.0)
+        return max(value, self.min_w)
 
 
 async def async_build_load_profile(
-    hass: HomeAssistant, entity_id: str, weeks: int, fallback_w: float
+    hass: HomeAssistant,
+    entity_id: str,
+    weeks: int,
+    fallback_w: float,
+    min_w: float = 0.0,
 ) -> LoadProfile:
     """Bouw een verbruiksprofiel uit de uurgemiddelden van de laatste weken.
 
@@ -146,7 +151,7 @@ async def async_build_load_profile(
         statistics_during_period,
     )
 
-    profile = LoadProfile(fallback_w)
+    profile = LoadProfile(fallback_w, min_w)
     end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(weeks=max(weeks, 1))
     try:

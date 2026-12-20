@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.4.0, test)
+# HYXI Energieplanner (versie 0.4.1, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -151,6 +151,14 @@ terugleverprijs van dat kwartier. Laadverliezen tellen dus mee.
 - Laden vandaag voor morgen telt vandaag als kosten en morgen als besparing.
   Een losse dag kan dus negatief zijn; het totaal is wat telt.
 - Alleen bij het doel *kosten besparen*.
+
+## Minimaal huisverbruik
+
+De planner leert je verbruik per uur uit de geschiedenis. Bij **Geavanceerd →
+Minimaal huisverbruik** stel je een ondergrens in: de prognose komt daar nooit
+onder. Standaard 300 W (laagste verbruik 400 W min 100 W marge). 0 = geen
+ondergrens. **Vast verbruik zonder geschiedenis** (400 W) blijft gebruikt zolang
+er nog geen geschiedenis is.
 
 ## Eerst testen
 

@@ -56,6 +56,7 @@ CONF_WEAR_COST = "wear_cost"
 CONF_HORIZON_H = "horizon_hours"
 CONF_LOAD_WEEKS = "load_history_weeks"
 CONF_FALLBACK_LOAD_W = "fallback_load_w"
+CONF_MIN_LOAD_W = "min_load_w"
 CONF_MAX_IMPORT_W = "max_import_w"
 CONF_ALLOW_EXPORT_DISCHARGE = "allow_export_discharge"
 CONF_SELF_USE_MODE = "self_use_mode"
@@ -91,6 +92,7 @@ DEFAULTS: dict[str, object] = {
     CONF_HORIZON_H: 48,
     CONF_LOAD_WEEKS: 4,
     CONF_FALLBACK_LOAD_W: 400,
+    CONF_MIN_LOAD_W: 300,
     CONF_MAX_IMPORT_W: 0,
     CONF_ALLOW_EXPORT_DISCHARGE: True,
     CONF_SELF_USE_MODE: SELF_USE_NATIVE,

@@ -122,3 +122,11 @@ def test_to_hourly_averages_quarters_and_drops_partial_hours() -> None:
     # Uurprijzen blijven hetzelfde.
     h = [prices.PricePoint(start=t0, end=t0 + timedelta(hours=1), value=0.3)]
     assert prices.to_hourly(h)[0].value == pytest.approx(0.3)
+
+
+def test_load_profile_minimum():
+    profile = forecast.LoadProfile(fallback_w=400, min_w=300)
+    profile.build([(T0, 150.0), (T0 + timedelta(hours=1), 650.0)])
+    assert profile.load_for(T0) == 300  # 150 W wordt opgehoogd tot de ondergrens
+    assert profile.load_for(T0 + timedelta(hours=1)) == 650
+    assert forecast.LoadProfile(fallback_w=400).load_for(T0) == 400

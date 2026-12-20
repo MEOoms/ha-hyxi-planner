@@ -35,6 +35,7 @@ from .const import (
     CONF_EXPORT_OFFSET,
     CONF_EXPORT_PRICE_SENSOR,
     CONF_FALLBACK_LOAD_W,
+    CONF_MIN_LOAD_W,
     CONF_GOAL,
     CONF_GRID_POWER,
     CONF_HORIZON_H,
@@ -226,6 +227,7 @@ def advanced_schema() -> vol.Schema:
             vol.Required(CONF_MAX_IMPORT_W): _num(0, 100000, 100, "W"),
             vol.Required(CONF_LOAD_WEEKS): _num(1, 12, 1),
             vol.Required(CONF_FALLBACK_LOAD_W): _num(0, 10000, 50, "W"),
+            vol.Required(CONF_MIN_LOAD_W): _num(0, 10000, 50, "W"),
             vol.Required(CONF_SELF_USE_MODE): _select(
                 [SELF_USE_NATIVE, SELF_USE_P1], CONF_SELF_USE_MODE
             ),
