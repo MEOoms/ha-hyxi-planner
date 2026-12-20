@@ -80,6 +80,14 @@ Assistant zelf worden de prijzen via `nordpool.get_prices_for_date` opgehaald
 (in €/MWh). Zie de sensor **Status**: als er geen prijzen gevonden worden, staat
 dat in het attribuut *plan_fout*.
 
+### Kwartier- of uurprijs
+
+Bij Stroomprijzen kies je **Prijs per: Kwartier of Uur**, net als bij Frank Energie.
+Bij *Uur* rekent de planner per heel uur met het gemiddelde van de kwartierprijzen
+uit je prijssensor; een uur dat niet helemaal bekend is, valt weg. Levert de
+sensor al uurprijzen, dan verandert er niets. Aanname: je leverancier rekent de
+uurprijs als gemiddelde van de vier kwartierprijzen. Niet bij Frank nagevraagd.
+
 ### Energy Price Forecast EU
 
 Kies de sensor *Price forecast series* (kale beursprijs: soort prijs *Kale

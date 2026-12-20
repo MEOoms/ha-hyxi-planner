@@ -60,14 +60,16 @@
           "vat_pct": "Btw",
           "export_factor": "Terugleveren: deel van de kale prijs (zonder aparte sensor)",
           "export_offset": "Terugleveren: vaste vergoeding of kosten",
-          "export_price_sensor": "Prijssensor teruglevering (optioneel)"
+          "export_price_sensor": "Prijssensor teruglevering (optioneel)",
+          "price_period": "Price per"
         },
         "data_description": {
           "price_sensor": "Een sensor met de prijzen van vandaag en morgen als attribuut (Nord Pool, ENTSO-e, leverancier).",
           "supplier_markup": "Alleen nodig als de sensor de kale beursprijs geeft.",
           "export_factor": "1 = je krijgt de kale beursprijs. 0 = je krijgt niets.",
           "export_offset": "Negatief voor terugleverkosten per kWh. Geldt ook bij een aparte terugleversensor.",
-          "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder."
+          "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder.",
+          "price_period": "Choose what your contract uses. 'Hour' = for each full hour the average of the sensor's quarter-hour prices."
         }
       },
       "solar": {
@@ -165,14 +167,16 @@
           "vat_pct": "Btw",
           "export_factor": "Terugleveren: deel van de kale prijs (zonder aparte sensor)",
           "export_offset": "Terugleveren: vaste vergoeding of kosten",
-          "export_price_sensor": "Prijssensor teruglevering (optioneel)"
+          "export_price_sensor": "Prijssensor teruglevering (optioneel)",
+          "price_period": "Price per"
         },
         "data_description": {
           "price_sensor": "Een sensor met de prijzen van vandaag en morgen als attribuut (Nord Pool, ENTSO-e, leverancier).",
           "supplier_markup": "Alleen nodig als de sensor de kale beursprijs geeft.",
           "export_factor": "1 = je krijgt de kale beursprijs. 0 = je krijgt niets.",
           "export_offset": "Negatief voor terugleverkosten per kWh. Geldt ook bij een aparte terugleversensor.",
-          "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder."
+          "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder.",
+          "price_period": "Choose what your contract uses. 'Hour' = for each full hour the average of the sensor's quarter-hour prices."
         }
       },
       "advanced": {
@@ -249,6 +253,12 @@
       "options": {
         "discharge_positive": "+ is discharging",
         "charge_positive": "+ is charging"
+      }
+    },
+    "price_period": {
+      "options": {
+        "quarter": "Quarter hour",
+        "hour": "Hour"
       }
     }
   },

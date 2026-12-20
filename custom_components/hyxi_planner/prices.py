@@ -206,3 +206,30 @@ def slot_starts(points: list[PricePoint], now: datetime) -> list[datetime]:
         out.append(t)
         t += timedelta(minutes=SLOT_MINUTES)
     return out
+
+
+def to_hourly(points: list[PricePoint]) -> list[PricePoint]:
+    """Maak uurprijzen: per heel uur het tijdgewogen gemiddelde van de bronprijzen.
+
+    Voor een contract met uurprijzen terwijl de bron per kwartier levert. Een uur
+    dat niet helemaal door de bron wordt gedekt, valt weg (geen gok).
+    """
+    if not points:
+        return []
+    first = min(p.start for p in points).replace(minute=0, second=0, microsecond=0)
+    last_end = max(p.end for p in points)
+    out: list[PricePoint] = []
+    hour = first
+    while hour < last_end:
+        end = hour + timedelta(hours=1)
+        covered = 0.0
+        total = 0.0
+        for p in points:
+            overlap = (min(p.end, end) - max(p.start, hour)).total_seconds()
+            if overlap > 0:
+                covered += overlap
+                total += p.value * overlap
+        if covered >= 3600 - 1:
+            out.append(PricePoint(start=hour, end=end, value=total / covered))
+        hour = end
+    return out

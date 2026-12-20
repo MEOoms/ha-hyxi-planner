@@ -450,3 +450,23 @@ async def test_real_savings_sensors(hass: HomeAssistant, hyxi) -> None:
     )
     assert runtime.savings.state.total_eur == 0
     assert runtime.savings.state.today_eur == pytest.approx(expected)
+
+
+async def test_hourly_price_option(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    raw = []
+    for k in range(16):
+        raw.append({
+            "start": (start + timedelta(minutes=15 * k)).isoformat(),
+            "end": (start + timedelta(minutes=15 * (k + 1))).isoformat(),
+            "value": 0.10 + 0.10 * (k % 4),
+        })
+    hass.states.async_set(PRICE, "0.1", {"raw_today": raw, "unit_of_measurement": "EUR/kWh"})
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "price_period": "hour"})
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    buys = [s.buy for s in runtime.plan.steps if s.start >= start]
+    assert buys and all(b == pytest.approx(0.25) for b in buys)

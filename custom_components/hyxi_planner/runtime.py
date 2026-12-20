@@ -54,7 +54,9 @@ from .const import (
     CONF_MAX_IMPORT_W,
     CONF_MODE_COOLDOWN_S,
     CONF_POWER_THRESHOLD_W,
+    CONF_PRICE_PERIOD,
     CONF_PRICE_SENSOR,
+    PRICE_PERIOD_HOUR,
     CONF_PRICE_TYPE,
     CONF_PRICE_UNIT,
     CONF_PV_FORECAST_ENTRIES,
@@ -317,12 +319,17 @@ class PlannerRuntime:
             price_of = {s: (1.0, 0.0) for s in starts}
         else:
             points, unit = await self._async_price_points()
+            hourly = self.opt(CONF_PRICE_PERIOD) == PRICE_PERIOD_HOUR
+            if hourly:
+                points = prices.to_hourly(points)
             if not points:
                 self.plan_error = "Geen prijzen gevonden in de prijssensor"
                 return Plan(created=now)
             tariff = self._tariff(unit)
             starts = prices.slot_starts(points, now)[:max_slots]
             export_points, export_unit = await self._async_export_points()
+            if hourly:
+                export_points = prices.to_hourly(export_points)
             price_of = {}
             for start in starts:
                 raw = prices.price_for_slot(points, start)

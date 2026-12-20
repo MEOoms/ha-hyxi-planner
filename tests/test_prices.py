@@ -108,3 +108,17 @@ def test_energy_price_forecast_eu_format():
     assert prices.price_for_slot(points, T0 + timedelta(minutes=15 * 250)) == 0.30
     starts = prices.slot_starts(points, T0)
     assert len(starts) == 96 * 3
+
+
+def test_to_hourly_averages_quarters_and_drops_partial_hours() -> None:
+    from datetime import UTC, datetime, timedelta
+    t0 = datetime(2027, 1, 15, 10, 0, tzinfo=UTC)
+    q = timedelta(minutes=15)
+    vals = [0.10, 0.20, 0.30, 0.40, 0.50, 0.50]  # 1 heel uur + half uur
+    pts = [prices.PricePoint(start=t0 + q * k, end=t0 + q * (k + 1), value=v) for k, v in enumerate(vals)]
+    hourly = prices.to_hourly(pts)
+    assert len(hourly) == 1
+    assert hourly[0].start == t0 and hourly[0].value == pytest.approx(0.25)
+    # Uurprijzen blijven hetzelfde.
+    h = [prices.PricePoint(start=t0, end=t0 + timedelta(hours=1), value=0.3)]
+    assert prices.to_hourly(h)[0].value == pytest.approx(0.3)

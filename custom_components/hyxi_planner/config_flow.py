@@ -48,7 +48,10 @@ from .const import (
     CONF_MAX_IMPORT_W,
     CONF_MODE_COOLDOWN_S,
     CONF_POWER_THRESHOLD_W,
+    CONF_PRICE_PERIOD,
     CONF_PRICE_SENSOR,
+    PRICE_PERIOD_HOUR,
+    PRICE_PERIOD_QUARTER,
     CONF_PRICE_TYPE,
     CONF_PRICE_UNIT,
     CONF_PV_FORECAST_ENTRIES,
@@ -196,6 +199,9 @@ def prices_schema() -> vol.Schema:
             ),
             vol.Required(CONF_PRICE_UNIT): _select(
                 [PRICE_UNIT_AUTO, UNIT_EUR_KWH, UNIT_EUR_MWH, UNIT_CT_KWH], CONF_PRICE_UNIT
+            ),
+            vol.Optional(CONF_PRICE_PERIOD): _select(
+                [PRICE_PERIOD_QUARTER, PRICE_PERIOD_HOUR], CONF_PRICE_PERIOD
             ),
             vol.Required(CONF_MARKUP): _num(-1, 1, "any", "€/kWh"),
             vol.Required(CONF_ENERGY_TAX): _num(0, 1, "any", "€/kWh"),

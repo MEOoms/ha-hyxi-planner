@@ -45,6 +45,9 @@ CONF_VAT = "vat_pct"
 CONF_EXPORT_FACTOR = "export_factor"
 CONF_EXPORT_OFFSET = "export_offset"
 PRICE_UNIT_AUTO = "auto"
+CONF_PRICE_PERIOD = "price_period"
+PRICE_PERIOD_QUARTER = "quarter"
+PRICE_PERIOD_HOUR = "hour"
 
 # ── Geavanceerd ───────────────────────────────────────────────────────────
 CONF_CHARGE_EFF = "charge_efficiency_pct"
@@ -76,6 +79,7 @@ DEFAULTS: dict[str, object] = {
     CONF_BATTERY_SIGN: SIGN_DISCHARGE_POSITIVE,
     CONF_PRICE_TYPE: "spot",
     CONF_PRICE_UNIT: PRICE_UNIT_AUTO,
+    CONF_PRICE_PERIOD: PRICE_PERIOD_QUARTER,
     CONF_MARKUP: 0.0,
     CONF_ENERGY_TAX: 0.0,
     CONF_VAT: 21.0,
