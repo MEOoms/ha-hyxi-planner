@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.4.5, test)
+# HYXI Energieplanner (versie 0.4.6, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -28,11 +28,17 @@ blijft dus de enige die met de omvormer praat.
 
 ## Installeren
 
-1. Zorg dat de HYXI-integratie lokaal via Modbus werkt, met **Enable Device
-   Control & Protection** aan.
-2. Zet de **Energy Manager van de HYXI-integratie uit** (schakelaar op het
-   apparaat *Energy Manager*). Anders weigert de HYXI-integratie onze commando's.
-   De status toont dan *HYXI Energy Manager staat aan*.
+1. Zorg dat de HYXI-integratie lokaal via Modbus werkt, met **Apparaatcontrole
+   en -bescherming inschakelen** aan (Engels: *Enable Device Control &
+   Protection*). Dat staat bij **Instellingen → Apparaten en diensten → HYXI →
+   tandwiel** naast *HYXI Modbus (…)*.
+2. Zet de Energy Manager van de HYXI-integratie uit: open het apparaat **Energy
+   Manager**, en zet onder *Configuratie* de schakelaar **Energiebeheer** uit.
+   De sensor *EM-status* toont dan `disabled`. Gebruik **niet** *Schakel apparaat
+   uit* in het menu met de drie puntjes: dat schakelt het hele apparaat in Home
+   Assistant uit, niet de Energy Manager zelf. Staat Energiebeheer aan, dan
+   weigert de HYXI-integratie de commando's van de planner en toont de planner
+   de status *HYXI Energy Manager staat aan*.
 3. Installeer via **HACS** (aangepaste repository
    `https://github.com/MEOoms/ha-hyxi-planner`, type Integratie) en herstart.
    Zonder HACS: kopieer de map `custom_components/hyxi_planner` naar de map
