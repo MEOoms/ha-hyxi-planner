@@ -157,22 +157,48 @@ Vermogen PV-omvormer is optioneel. Hiermee regelt de begrenzer sneller.
 
 ## Stap Stroomprijzen
 
-| Veld in de planner | Sensornaam / waarde | Apparaat | Eenheid | Entity-id |
-| :--- | :--- | :--- | :--- | :--- |
-| Prijssensor | **Huidige consumentenprijs** | Energy Price Forecast EU NL | zoals de dienst hem meldt (EUR/kWh) | `sensor.huis_ooms_energy_price_forecast_eu_nl_huidige_consumentenprijs` (door jou bevestigd) |
-| Soort prijs in de sensor | **All-in** | – | – | – |
-| Eenheid | **Automatisch** | – | – | – |
-| Prijs per | **Kwartier** of **Uur**, wat in je Frank-contract staat | – | – | – |
-| Opslag leverancier, energiebelasting, btw | Uit je contract | – | €/kWh, % | – |
-| Prijssensor teruglevering | Leeg laten | – | – | – |
-| Terugleveren: deel van de kale prijs / vaste vergoeding | Uit je contract | – | –, €/kWh | – |
+Per richting geldt: **prijs = (sensorprijs + opslag + energiebelasting) × (1 + btw)**.
+Leeg laten is 0.
 
-- De prijssensor geeft de consumentenprijs, inclusief belasting en btw. De
-  planner leest de echte prijzen eerst en daarna de voorspelling (48 uur).
-- Bij een all-in prijs gebruikt de planner opslag, belasting en btw alleen om de
-  kale prijs terug te rekenen voor de terugleverprijs.
-- Frank heeft nog geen sensor voor de terugleverprijs. Tot die er is, geldt:
-  teruglevering = deel × kale prijs + vaste vergoeding (mag negatief, als kosten).
+**Afname**
+
+| Veld in de planner | Kies / vul in | Apparaat | Eenheid | Entity-id |
+| :--- | :--- | :--- | :--- | :--- |
+| Afname: prijssensor | **Huidige consumentenprijs** | Energy Price Forecast EU NL | EUR/kWh | `sensor.huis_ooms_energy_price_forecast_eu_nl_huidige_consumentenprijs` (bevestigd) |
+| Afname: opslag | **leeg** | – | €/kWh | – |
+| Afname: energiebelasting | **leeg** | – | €/kWh | – |
+| Afname: btw | **leeg** | – | % | – |
+
+De consumentenprijs is al all-in (opslag, belasting en btw zitten erin), dus de
+drie velden blijven leeg.
+
+**Teruglevering**
+
+| Veld in de planner | Kies / vul in | Apparaat | Eenheid | Entity-id |
+| :--- | :--- | :--- | :--- | :--- |
+| Teruglevering: prijssensor | **Prijsreeks** (de kale beursprijs) | Energy Price Forecast EU NL | EUR/kWh | `sensor.huis_ooms_energy_price_forecast_eu_nl_prijsreeks` (afgeleid) |
+| Teruglevering: opslag of vergoeding | Uit je Frank-contract; **negatief** voor terugleverkosten | – | €/kWh | – |
+| Teruglevering: energiebelasting | Uit je contract, meestal leeg | – | €/kWh | – |
+| Teruglevering: btw | Uit je contract | – | % | – |
+
+- **Laat de terugleversensor niet leeg** zolang je een all-in sensor voor afname
+  gebruikt. Leeg betekent: dezelfde sensor als afname. Dan rekent de planner met
+  de all-in prijs als terugleverprijs, en die is te hoog.
+- *Prijsreeks* is volgens de documentatie van Energy Price Forecast EU de
+  day-ahead- of spotprijs. De entity-id heb ik afgeleid uit jouw id van de
+  consumentenprijs; controleer hem.
+- Wat Frank vanaf 2027 voor teruglevering betaalt (welke opslag of kosten, en of
+  er btw over gaat) staat in je contract. Dat weet ik niet zeker. Komt Frank
+  later met een eigen terugleverprijssensor, dan kies je die hier.
+
+**Voor beide**
+
+| Veld in de planner | Kies |
+| :--- | :--- |
+| Eenheid van de afnamesensor | **Automatisch** |
+| Prijs per | **Kwartier** of **Uur**, wat in je Frank-contract staat |
+
+De planner leest de echte prijzen eerst en daarna de voorspelling (48 uur).
 
 ## Geavanceerd
 

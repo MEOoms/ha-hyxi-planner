@@ -42,6 +42,10 @@ CONF_PRICE_UNIT = "price_unit"
 CONF_MARKUP = "supplier_markup"
 CONF_ENERGY_TAX = "energy_tax"
 CONF_VAT = "vat_pct"
+CONF_EXPORT_MARKUP = "export_markup"
+CONF_EXPORT_ENERGY_TAX = "export_energy_tax"
+CONF_EXPORT_VAT = "export_vat_pct"
+# Vervallen sinds 0.5.0 (alleen nog voor het omzetten van oude instellingen).
 CONF_EXPORT_FACTOR = "export_factor"
 CONF_EXPORT_OFFSET = "export_offset"
 PRICE_UNIT_AUTO = "auto"
@@ -78,14 +82,14 @@ DEFAULTS: dict[str, object] = {
     CONF_SOC_MAX: 100,
     CONF_PV_MAX_W: 10000,
     CONF_BATTERY_SIGN: SIGN_DISCHARGE_POSITIVE,
-    CONF_PRICE_TYPE: "spot",
     CONF_PRICE_UNIT: PRICE_UNIT_AUTO,
     CONF_PRICE_PERIOD: PRICE_PERIOD_QUARTER,
     CONF_MARKUP: 0.0,
     CONF_ENERGY_TAX: 0.0,
-    CONF_VAT: 21.0,
-    CONF_EXPORT_FACTOR: 1.0,
-    CONF_EXPORT_OFFSET: 0.0,
+    CONF_VAT: 0.0,
+    CONF_EXPORT_MARKUP: 0.0,
+    CONF_EXPORT_ENERGY_TAX: 0.0,
+    CONF_EXPORT_VAT: 0.0,
     CONF_CHARGE_EFF: 95,
     CONF_DISCHARGE_EFF: 95,
     CONF_WEAR_COST: 0.03,

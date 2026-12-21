@@ -50,27 +50,30 @@
       },
       "prices": {
         "title": "Stroomprijzen",
-        "description": "De planner rekent per kwartier met de inkoop- en terugleverprijs.",
+        "description": "Per richting: een prijssensor, met optioneel opslag, energiebelasting en btw. Prijs = (sensorprijs + opslag + belasting) × (1 + btw).",
         "data": {
-          "price_sensor": "Prijssensor",
-          "price_type": "Soort prijs in de sensor",
-          "price_unit": "Eenheid",
-          "supplier_markup": "Opslag leverancier (excl. btw)",
-          "energy_tax": "Energiebelasting (excl. btw)",
-          "vat_pct": "Btw",
-          "export_factor": "Terugleveren: deel van de kale prijs (zonder aparte sensor)",
-          "export_offset": "Terugleveren: vaste vergoeding of kosten",
-          "export_price_sensor": "Prijssensor teruglevering (optioneel)",
-          "price_period": "Price per"
+          "price_sensor": "Afname: prijssensor",
+          "supplier_markup": "Afname: opslag (excl. btw)",
+          "energy_tax": "Afname: energiebelasting (excl. btw)",
+          "vat_pct": "Afname: btw",
+          "export_price_sensor": "Teruglevering: prijssensor (optioneel)",
+          "export_markup": "Teruglevering: opslag of vergoeding (excl. btw)",
+          "export_energy_tax": "Teruglevering: energiebelasting (excl. btw)",
+          "export_vat_pct": "Teruglevering: btw",
+          "price_unit": "Eenheid van de afnamesensor",
+          "price_period": "Prijs per"
         },
         "data_description": {
-          "price_sensor": "Een sensor met de prijzen van vandaag en morgen als attribuut (Nord Pool, ENTSO-e, leverancier).",
-          "supplier_markup": "Per kWh, excl. btw. Ook nodig bij een all-in prijssensor: de planner haalt opslag, energiebelasting en btw dan van de all-in prijs af om de kale beursprijs te vinden, waarmee hij de terugleverprijs berekent.",
-          "export_factor": "Terugleverprijs = dit getal × kale beursprijs + de vaste vergoeding hieronder. 1 = je krijgt de kale beursprijs. 0 = je krijgt niets.",
-          "export_offset": "Negatief voor terugleverkosten per kWh. Geldt ook bij een aparte terugleversensor.",
-          "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder.",
-          "price_period": "Choose what your contract uses. 'Hour' = for each full hour the average of the sensor's quarter-hour prices.",
-          "energy_tax": "Per kWh, excl. btw. Zie hierboven: ook nodig bij een all-in prijssensor."
+          "price_sensor": "Sensor met de prijzen van vandaag en morgen als attribuut. Wordt voorgesteld uit het Energie-dashboard.",
+          "supplier_markup": "Per kWh. Wordt bij de sensorprijs opgeteld. Leeg of 0 als de sensor al een all-in prijs geeft.",
+          "energy_tax": "Per kWh. Wordt bij de sensorprijs opgeteld. Leeg of 0 bij een all-in sensor.",
+          "vat_pct": "Percentage over sensorprijs + opslag + belasting. Leeg of 0 bij een all-in sensor.",
+          "export_price_sensor": "Sensor met de terugleverprijzen als attribuut. Wordt voorgesteld uit het Energie-dashboard. Leeg = dezelfde sensor als bij afname.",
+          "export_markup": "Per kWh. Wordt bij de terugleverprijs opgeteld; negatief voor terugleverkosten.",
+          "export_energy_tax": "Per kWh. Wordt bij de terugleverprijs opgeteld (negatief = eraf). Meestal 0.",
+          "export_vat_pct": "Percentage over terugleverprijs + opslag + belasting. Meestal 0.",
+          "price_unit": "Automatisch herkent de eenheid uit de sensor. De eenheid van de terugleversensor wordt altijd automatisch herkend.",
+          "price_period": "Kies wat in je contract staat. 'Uur' = per heel uur het gemiddelde van de kwartierprijzen."
         }
       },
       "solar": {
@@ -158,27 +161,30 @@
       },
       "prices": {
         "title": "Stroomprijzen",
-        "description": "De planner rekent per kwartier met de inkoop- en terugleverprijs.",
+        "description": "Per richting: een prijssensor, met optioneel opslag, energiebelasting en btw. Prijs = (sensorprijs + opslag + belasting) × (1 + btw).",
         "data": {
-          "price_sensor": "Prijssensor",
-          "price_type": "Soort prijs in de sensor",
-          "price_unit": "Eenheid",
-          "supplier_markup": "Opslag leverancier (excl. btw)",
-          "energy_tax": "Energiebelasting (excl. btw)",
-          "vat_pct": "Btw",
-          "export_factor": "Terugleveren: deel van de kale prijs (zonder aparte sensor)",
-          "export_offset": "Terugleveren: vaste vergoeding of kosten",
-          "export_price_sensor": "Prijssensor teruglevering (optioneel)",
-          "price_period": "Price per"
+          "price_sensor": "Afname: prijssensor",
+          "supplier_markup": "Afname: opslag (excl. btw)",
+          "energy_tax": "Afname: energiebelasting (excl. btw)",
+          "vat_pct": "Afname: btw",
+          "export_price_sensor": "Teruglevering: prijssensor (optioneel)",
+          "export_markup": "Teruglevering: opslag of vergoeding (excl. btw)",
+          "export_energy_tax": "Teruglevering: energiebelasting (excl. btw)",
+          "export_vat_pct": "Teruglevering: btw",
+          "price_unit": "Eenheid van de afnamesensor",
+          "price_period": "Prijs per"
         },
         "data_description": {
-          "price_sensor": "Een sensor met de prijzen van vandaag en morgen als attribuut (Nord Pool, ENTSO-e, leverancier).",
-          "supplier_markup": "Per kWh, excl. btw. Ook nodig bij een all-in prijssensor: de planner haalt opslag, energiebelasting en btw dan van de all-in prijs af om de kale beursprijs te vinden, waarmee hij de terugleverprijs berekent.",
-          "export_factor": "Terugleverprijs = dit getal × kale beursprijs + de vaste vergoeding hieronder. 1 = je krijgt de kale beursprijs. 0 = je krijgt niets.",
-          "export_offset": "Negatief voor terugleverkosten per kWh. Geldt ook bij een aparte terugleversensor.",
-          "export_price_sensor": "Een sensor met de terugleverprijzen per kwartier of uur als attribuut. Leeg = terugleverprijs berekend met de twee velden hieronder.",
-          "price_period": "Choose what your contract uses. 'Hour' = for each full hour the average of the sensor's quarter-hour prices.",
-          "energy_tax": "Per kWh, excl. btw. Zie hierboven: ook nodig bij een all-in prijssensor."
+          "price_sensor": "Sensor met de prijzen van vandaag en morgen als attribuut. Wordt voorgesteld uit het Energie-dashboard.",
+          "supplier_markup": "Per kWh. Wordt bij de sensorprijs opgeteld. Leeg of 0 als de sensor al een all-in prijs geeft.",
+          "energy_tax": "Per kWh. Wordt bij de sensorprijs opgeteld. Leeg of 0 bij een all-in sensor.",
+          "vat_pct": "Percentage over sensorprijs + opslag + belasting. Leeg of 0 bij een all-in sensor.",
+          "export_price_sensor": "Sensor met de terugleverprijzen als attribuut. Wordt voorgesteld uit het Energie-dashboard. Leeg = dezelfde sensor als bij afname.",
+          "export_markup": "Per kWh. Wordt bij de terugleverprijs opgeteld; negatief voor terugleverkosten.",
+          "export_energy_tax": "Per kWh. Wordt bij de terugleverprijs opgeteld (negatief = eraf). Meestal 0.",
+          "export_vat_pct": "Percentage over terugleverprijs + opslag + belasting. Meestal 0.",
+          "price_unit": "Automatisch herkent de eenheid uit de sensor. De eenheid van de terugleversensor wordt altijd automatisch herkend.",
+          "price_period": "Kies wat in je contract staat. 'Uur' = per heel uur het gemiddelde van de kwartierprijzen."
         }
       },
       "advanced": {
@@ -231,12 +237,6 @@
       "options": {
         "cost": "Kosten besparen",
         "self_consumption": "Zo veel mogelijk eigen verbruik"
-      }
-    },
-    "price_type": {
-      "options": {
-        "spot": "Kale beursprijs (excl. opslag, belasting en btw)",
-        "all_in": "All-in inkoopprijs (incl. alles)"
       }
     },
     "price_unit": {

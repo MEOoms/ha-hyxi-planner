@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.4.8, test)
+# HYXI Energieplanner (versie 0.5.0, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -59,7 +59,7 @@ Welke sensor je waar kiest, staat per stap in [docs/SENSOREN.md](docs/SENSOREN.m
 | Batterij | HYXI-omvormer, SOC-sensor (wordt herkend), bruikbare capaciteit, maximaal laad- en ontlaadvermogen, SOC-grenzen. |
 | Sensoren | Netvermogen (P1), huisverbruik en zonneprognose. Waar mogelijk ingevuld vanuit het Energy-dashboard. |
 | Zonnepanelen afknijpen | Optioneel: de begrenzing van de PV-omvormer (bijvoorbeeld SolarEdge in %), het productievermogen en het maximale vermogen (10000 W). |
-| Prijzen | Prijssensor, of die de kale of de all-in prijs geeft, opslag, energiebelasting, btw en de terugleverregeling. |
+| Prijzen | Afname en teruglevering apart: per richting een prijssensor (voorgesteld uit het Energie-dashboard), met optioneel opslag, energiebelasting en btw. Plus kwartier- of uurprijs. |
 
 ### Netvermogen in jouw opstelling
 
@@ -88,7 +88,27 @@ huisverbruik en positief zijn. De planner leert het verbruik per weekdag en uur
 uit de geschiedenis van deze sensor, dus die moet een paar dagen lopen voordat de
 prognose goed is. Tot die tijd rekent hij met een vast verbruik (standaard 400 W).
 
-### Prijssensor
+### Stroomprijzen: afname en teruglevering
+
+De stap Stroomprijzen heeft twee gelijke delen:
+
+| | Afname | Teruglevering |
+| :--- | :--- | :--- |
+| Prijssensor | verplicht | optioneel; leeg = dezelfde sensor als afname |
+| Opslag (excl. btw) | optioneel | optioneel; negatief = terugleverkosten |
+| Energiebelasting (excl. btw) | optioneel | optioneel |
+| Btw | optioneel | optioneel |
+
+Per richting: **prijs = (sensorprijs + opslag + energiebelasting) × (1 + btw)**.
+Leeg laten is 0. Geeft je sensor al de echte prijs (all-in), laat dan alles leeg.
+Beide sensoren worden voorgesteld uit de prijzen die je in het Energie-dashboard
+bij *Elektriciteitsnet* hebt ingesteld. Zo pas je het zelf aan als je contract,
+de belasting of de btw-regels veranderen.
+
+Met een aparte terugleversensor plant de planner niet verder vooruit dan de
+laatste bekende terugleverprijs.
+
+### Herkende prijsformaten
 
 Herkend worden sensoren met de prijzen als attribuut `raw_today`/`raw_tomorrow`
 (Nord Pool custom, Energy Price Forecast EU), `raw_forecast` (geschatte prijzen
@@ -108,21 +128,12 @@ uurprijs als gemiddelde van de vier kwartierprijzen. Niet bij Frank nagevraagd.
 
 ### Energy Price Forecast EU
 
-Kies de sensor *Price forecast series* (kale beursprijs: soort prijs *Kale
-beursprijs*) of, als je in die integratie de retailprijs hebt aangezet, *Current
-retail price* (soort prijs *All-in inkoopprijs*). Met `raw_forecast` plant de
+Voor afname: **Huidige consumentenprijs** (all-in; opslag, belasting en btw leeg
+laten). Voor teruglevering kan **Prijsreeks** (de kale beursprijs) met je eigen
+terugleveropslag of -kosten. Met `raw_forecast` plant de
 planner ook over geschatte prijzen voorbij de bekende day-ahead-prijzen, tot de
 planhorizon (standaard 48 uur). Die schattingen kunnen afwijken; elk nieuw plan
 gebruikt de nieuwste schatting en de echte prijzen zodra die bekend zijn.
-
-### Aparte terugleverprijs
-
-Optioneel kies je in de stap Stroomprijzen een **Prijssensor teruglevering**: een
-sensor met de terugleverprijzen per kwartier of uur als attribuut, in dezelfde
-formaten als hierboven. De planner gebruikt dan die prijs plus de vaste
-vergoeding of kosten uit *Terugleveren: vaste vergoeding of kosten*. Hij plant
-niet verder vooruit dan de laatste bekende terugleverprijs. Zonder die sensor
-wordt de terugleverprijs berekend uit de inkoopsensor.
 
 ## Zonnepanelen afknijpen
 
@@ -223,14 +234,14 @@ tegen gepland) en een apart tabblad voor de bediening.
   prognose werkt. Een echte Forecast.Solar- of Solcast-prognose (Solcast Solar is wat Marcel gebruikt) is nog niet getest.
 - De prijsformaten zijn getest met voorbeelddata, niet met jouw echte sensor. De
   route via de Nord Pool-integratie van Home Assistant zelf is nog niet getest.
-- Terugleveren (zolang er geen aparte terugleverprijssensor is): de planner
-  rekent de **kale beursprijs** terug uit je all-in prijssensor (all-in ÷ (1 +
-  btw) − energiebelasting − opslag) en geeft voor terugleveren
-  *deel × kale beursprijs + vaste vergoeding*. Het *deel* (standaard 1) en de
-  *vaste vergoeding* (standaard 0, negatief = terugleverkosten) stel je in bij
-  Stroomprijzen. Vul daar dus ook **opslag** en **energiebelasting** in, anders
-  rekent hij een te hoge terugleverprijs. Over de kale prijs komt geen belasting
-  of btw.
+- Prijzen: de planner rekent met wat je per richting invult en weet zelf niets
+  van contracten, belasting of btw-regels. Laat je de terugleversensor leeg en
+  is je afnamesensor all-in, dan is de terugleverprijs die all-in prijs plus wat
+  je bij teruglevering invult. Dat is meestal te hoog: kies dan een sensor met
+  de kale beursprijs voor teruglevering.
+- Instellingen van voor 0.5.0 worden bij de update omgezet. Kon dat niet precies
+  (all-in zonder terugleversensor), dan krijg je een melding om de
+  terugleverprijs te controleren.
 - Restwaarde: energie die aan het eind van de planhorizon nog in de batterij zit,
   telt mee voor 90 % van de gemiddelde inkoopprijs (na ontlaadverlies en
   slijtage).
@@ -238,7 +249,8 @@ tegen gepland) en een apart tabblad voor de bediening.
 ## Volgende versies
 
 Gedaan: 0.2 tijdlijnkaart, 0.3 zonnepanelen afknijpen, 0.4 werkelijke besparing,
-kwartier- of uurprijs, minimaal huisverbruik en de sensorenlijst.
+kwartier- of uurprijs, minimaal huisverbruik en de sensorenlijst; 0.5 afname en
+teruglevering elk met eigen sensor, opslag, belasting en btw.
 
 Mogelijk later:
 - de afname-doelwaarde bij afknijpen laten afhangen van de prijzen, en fijnere stappen;

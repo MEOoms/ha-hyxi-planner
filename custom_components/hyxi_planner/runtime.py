@@ -37,8 +37,9 @@ from .const import (
     CONF_DEADBAND_W,
     CONF_DISCHARGE_EFF,
     CONF_ENERGY_TAX,
-    CONF_EXPORT_FACTOR,
-    CONF_EXPORT_OFFSET,
+    CONF_EXPORT_ENERGY_TAX,
+    CONF_EXPORT_MARKUP,
+    CONF_EXPORT_VAT,
     CONF_EXPORT_PRICE_SENSOR,
     CONF_FALLBACK_LOAD_W,
     CONF_MIN_LOAD_W,
@@ -58,7 +59,6 @@ from .const import (
     CONF_PRICE_PERIOD,
     CONF_PRICE_SENSOR,
     PRICE_PERIOD_HOUR,
-    CONF_PRICE_TYPE,
     CONF_PRICE_UNIT,
     CONF_PV_FORECAST_ENTRIES,
     CONF_PV_LIMIT_ENTITY,
@@ -326,7 +326,7 @@ class PlannerRuntime:
             if not points:
                 self.plan_error = "Geen prijzen gevonden in de prijssensor"
                 return Plan(created=now)
-            tariff = self._tariff(unit)
+            buy_costs, sell_costs = self._price_costs()
             starts = prices.slot_starts(points, now)[:max_slots]
             export_points, export_unit = await self._async_export_points()
             if hourly:
@@ -334,18 +334,18 @@ class PlannerRuntime:
             price_of = {}
             for start in starts:
                 raw = prices.price_for_slot(points, start)
-                eur = prices.to_eur_per_kwh(raw, tariff.unit)
-                buy, sell = prices.buy_and_sell(eur, tariff)
+                eur = prices.to_eur_per_kwh(raw, unit)
+                buy = prices.apply_costs(eur, buy_costs)
+                # Zonder aparte terugleversensor: dezelfde bronprijs als afname.
+                eur_export = eur
                 if export_points:
                     raw_export = prices.price_for_slot(export_points, start)
                     if raw_export is None:
                         # Planner rekent niet verder dan de terugleverprijzen.
                         starts = starts[: starts.index(start)]
                         break
-                    sell = (
-                        prices.to_eur_per_kwh(raw_export, export_unit)
-                        + tariff.export_offset
-                    )
+                    eur_export = prices.to_eur_per_kwh(raw_export, export_unit)
+                sell = prices.apply_costs(eur_export, sell_costs)
                 price_of[start] = (buy, sell)
         if not starts:
             self.plan_error = "Geen kwartieren met een bekende prijs"
@@ -392,15 +392,19 @@ class PlannerRuntime:
             max_import_w=max_import if max_import > 0 else None,
         )
 
-    def _tariff(self, unit: str) -> prices.TariffSettings:
-        return prices.TariffSettings(
-            price_type=self.opt(CONF_PRICE_TYPE),
-            unit=unit,
-            supplier_markup=float(self.opt(CONF_MARKUP)),
-            energy_tax=float(self.opt(CONF_ENERGY_TAX)),
-            vat_pct=float(self.opt(CONF_VAT)),
-            export_factor=float(self.opt(CONF_EXPORT_FACTOR)),
-            export_offset=float(self.opt(CONF_EXPORT_OFFSET)),
+    def _price_costs(self) -> tuple[prices.PriceCosts, prices.PriceCosts]:
+        """Opslag, belasting en btw voor afname en voor teruglevering."""
+        return (
+            prices.PriceCosts(
+                markup=float(self.opt(CONF_MARKUP)),
+                energy_tax=float(self.opt(CONF_ENERGY_TAX)),
+                vat_pct=float(self.opt(CONF_VAT)),
+            ),
+            prices.PriceCosts(
+                markup=float(self.opt(CONF_EXPORT_MARKUP)),
+                energy_tax=float(self.opt(CONF_EXPORT_ENERGY_TAX)),
+                vat_pct=float(self.opt(CONF_EXPORT_VAT)),
+            ),
         )
 
     async def _async_price_points(self) -> tuple[list[prices.PricePoint], str]:
@@ -428,8 +432,7 @@ class PlannerRuntime:
     async def _async_export_points(self) -> tuple[list[prices.PricePoint], str]:
         """Terugleverprijzen uit een aparte sensor, als die is gekozen.
 
-        Aanname: de sensor geeft wat je per kWh teruglevering krijgt. De vaste
-        vergoeding of kosten uit de instellingen komt er nog bij.
+        Opslag, belasting en btw voor teruglevering komen er nog bij.
         """
         entity_id = self.opt(CONF_EXPORT_PRICE_SENSOR)
         state = self.hass.states.get(entity_id) if entity_id else None
@@ -441,7 +444,7 @@ class PlannerRuntime:
         if not points:
             self.plan_error = (
                 "Geen prijslijst in de terugleverprijssensor; "
-                "terugleverprijs berekend uit de inkoopsensor"
+                "terugleverprijs berekend uit de afnamesensor"
             )
         unit = (
             prices.unit_from_uom(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))

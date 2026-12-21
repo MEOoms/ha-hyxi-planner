@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from typing import Any
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
@@ -11,8 +13,23 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN
+from homeassistant.components import persistent_notification
+
+from .const import (
+    CONF_ENERGY_TAX,
+    CONF_EXPORT_ENERGY_TAX,
+    CONF_EXPORT_FACTOR,
+    CONF_EXPORT_MARKUP,
+    CONF_EXPORT_OFFSET,
+    CONF_EXPORT_PRICE_SENSOR,
+    CONF_EXPORT_VAT,
+    CONF_MARKUP,
+    CONF_VAT,
+    DOMAIN,
+)
 from .runtime import PlannerRuntime
+
+_LOGGER = logging.getLogger(__name__)
 
 CARD_URL = "/hyxi_planner/hyxi-planner-card.js"
 
@@ -32,6 +49,55 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> b
     await runtime.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Zet oude instellingen om naar de huidige vorm."""
+    if entry.version > 1:
+        return False
+    if entry.version == 1 and entry.minor_version < 2:
+        options, exact = migrate_price_options(dict(entry.options))
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+        if not exact:
+            persistent_notification.async_create(
+                hass,
+                "De stap Stroomprijzen is vernieuwd: afname en teruglevering hebben nu "
+                "elk een sensor met opslag, energiebelasting en btw. Je oude "
+                "terugleverinstelling kon niet precies worden overgenomen. Controleer "
+                "**HYXI Energieplanner → Configureren → Stroomprijzen**, deel "
+                "Teruglevering.",
+                title="HYXI Energieplanner: controleer de terugleverprijs",
+                notification_id=f"{DOMAIN}_prijzen_omgezet",
+            )
+        _LOGGER.info("Prijsinstellingen omgezet naar versie 1.2 (exact: %s)", exact)
+    return True
+
+
+def migrate_price_options(options: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Oude prijsinstellingen (soort prijs, factor, vaste vergoeding) omzetten.
+
+    Oud: inkoop = sensor (all-in) of (sensor + opslag + belasting) x btw;
+    teruglevering = factor x kale prijs + vaste vergoeding, of de
+    terugleversensor + vaste vergoeding.
+    Nieuw: per richting (sensor + opslag + belasting) x (1 + btw).
+    Geeft de nieuwe opties en of de omzetting precies hetzelfde rekent.
+    """
+    price_type = options.pop("price_type", "spot")
+    factor = float(options.pop(CONF_EXPORT_FACTOR, 1.0))
+    offset = float(options.pop(CONF_EXPORT_OFFSET, 0.0))
+    options.setdefault(CONF_VAT, 21.0)  # oude standaardwaarde
+    has_export_sensor = bool(options.get(CONF_EXPORT_PRICE_SENSOR))
+    if price_type == "all_in":
+        options[CONF_MARKUP] = 0.0
+        options[CONF_ENERGY_TAX] = 0.0
+        options[CONF_VAT] = 0.0
+        exact = has_export_sensor
+    else:
+        exact = has_export_sensor or factor == 1.0
+    options[CONF_EXPORT_MARKUP] = offset
+    options[CONF_EXPORT_ENERGY_TAX] = 0.0
+    options[CONF_EXPORT_VAT] = 0.0
+    return options, exact
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> bool:

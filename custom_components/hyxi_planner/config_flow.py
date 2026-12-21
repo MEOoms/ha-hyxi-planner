@@ -31,9 +31,10 @@ from .const import (
     CONF_DEADBAND_W,
     CONF_DISCHARGE_EFF,
     CONF_ENERGY_TAX,
-    CONF_EXPORT_FACTOR,
-    CONF_EXPORT_OFFSET,
+    CONF_EXPORT_ENERGY_TAX,
+    CONF_EXPORT_MARKUP,
     CONF_EXPORT_PRICE_SENSOR,
+    CONF_EXPORT_VAT,
     CONF_FALLBACK_LOAD_W,
     CONF_MIN_LOAD_W,
     CONF_GOAL,
@@ -53,7 +54,6 @@ from .const import (
     CONF_PRICE_SENSOR,
     PRICE_PERIOD_HOUR,
     PRICE_PERIOD_QUARTER,
-    CONF_PRICE_TYPE,
     CONF_PRICE_UNIT,
     CONF_PV_FORECAST_ENTRIES,
     CONF_PV_LIMIT_ENTITY,
@@ -82,8 +82,6 @@ from .const import (
 )
 from .forecast import async_energy_suggestions
 from .prices import (
-    PRICE_TYPE_ALL_IN,
-    PRICE_TYPE_SPOT,
     UNIT_CT_KWH,
     UNIT_EUR_KWH,
     UNIT_EUR_MWH,
@@ -97,6 +95,16 @@ _OPTIONAL_ENTITY_KEYS = (
     CONF_PV_LIMIT_ENTITY,
     CONF_PV_POWER,
     CONF_BATTERY_POWER,
+)
+
+# Getallen die leeg mogen blijven; leeg = terug naar de standaardwaarde (0).
+_OPTIONAL_NUMBER_KEYS = (
+    CONF_MARKUP,
+    CONF_ENERGY_TAX,
+    CONF_VAT,
+    CONF_EXPORT_MARKUP,
+    CONF_EXPORT_ENERGY_TAX,
+    CONF_EXPORT_VAT,
 )
 
 
@@ -192,26 +200,27 @@ def solar_schema() -> vol.Schema:
 def prices_schema() -> vol.Schema:
     return vol.Schema(
         {
+            # Afname
             vol.Required(CONF_PRICE_SENSOR): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor")
             ),
-            vol.Required(CONF_PRICE_TYPE): _select(
-                [PRICE_TYPE_SPOT, PRICE_TYPE_ALL_IN], CONF_PRICE_TYPE
+            vol.Optional(CONF_MARKUP): _num(-1, 1, "any", "€/kWh"),
+            vol.Optional(CONF_ENERGY_TAX): _num(-1, 1, "any", "€/kWh"),
+            vol.Optional(CONF_VAT): _num(0, 50, 0.1, "%"),
+            # Teruglevering
+            vol.Optional(CONF_EXPORT_PRICE_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor")
             ),
+            vol.Optional(CONF_EXPORT_MARKUP): _num(-1, 1, "any", "€/kWh"),
+            vol.Optional(CONF_EXPORT_ENERGY_TAX): _num(-1, 1, "any", "€/kWh"),
+            vol.Optional(CONF_EXPORT_VAT): _num(0, 50, 0.1, "%"),
+            # Voor beide
             vol.Required(CONF_PRICE_UNIT): _select(
                 [PRICE_UNIT_AUTO, UNIT_EUR_KWH, UNIT_EUR_MWH, UNIT_CT_KWH], CONF_PRICE_UNIT
             ),
             vol.Optional(CONF_PRICE_PERIOD): _select(
                 [PRICE_PERIOD_QUARTER, PRICE_PERIOD_HOUR], CONF_PRICE_PERIOD
             ),
-            vol.Required(CONF_MARKUP): _num(-1, 1, "any", "€/kWh"),
-            vol.Required(CONF_ENERGY_TAX): _num(0, 1, "any", "€/kWh"),
-            vol.Required(CONF_VAT): _num(0, 50, 0.1, "%"),
-            vol.Optional(CONF_EXPORT_PRICE_SENSOR): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor")
-            ),
-            vol.Required(CONF_EXPORT_FACTOR): _num(0, 2, 0.01),
-            vol.Required(CONF_EXPORT_OFFSET): _num(-1, 1, "any", "€/kWh"),
         }
     )
 
@@ -321,7 +330,7 @@ def _clean(values: dict[str, Any], user_input: dict[str, Any], schema: vol.Schem
         name = str(key)
         if name in user_input and user_input[name] not in (None, "", []):
             out[name] = user_input[name]
-        elif name in _OPTIONAL_ENTITY_KEYS:
+        elif name in _OPTIONAL_ENTITY_KEYS or name in _OPTIONAL_NUMBER_KEYS:
             out.pop(name, None)
     return out
 
@@ -337,6 +346,7 @@ class HyxiPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Setup-wizard: doel, batterij, sensoren, prijzen."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         self._values: dict[str, Any] = {}
@@ -406,8 +416,13 @@ class HyxiPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._values = _clean(self._values, user_input, prices_schema())
             return self._create()
+        values = {
+            CONF_PRICE_SENSOR: self._suggest.get("price_sensor"),
+            CONF_EXPORT_PRICE_SENSOR: self._suggest.get("export_price_sensor"),
+            **self._values,
+        }
         return self.async_show_form(
-            step_id="prices", data_schema=_with_values(prices_schema(), self._values)
+            step_id="prices", data_schema=_with_values(prices_schema(), values)
         )
 
     def _create(self) -> ConfigFlowResult:
@@ -468,8 +483,14 @@ class HyxiPlannerOptionsFlow(OptionsFlow):
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self._save(user_input, prices_schema())
+        suggest = await async_energy_suggestions(self.hass)
+        values = {
+            CONF_PRICE_SENSOR: suggest.get("price_sensor"),
+            CONF_EXPORT_PRICE_SENSOR: suggest.get("export_price_sensor"),
+            **{k: v for k, v in self._current.items() if v is not None},
+        }
         return self.async_show_form(
-            step_id="prices", data_schema=_with_values(prices_schema(), self._current)
+            step_id="prices", data_schema=_with_values(prices_schema(), values)
         )
 
     async def async_step_advanced(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

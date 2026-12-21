@@ -186,8 +186,8 @@ async def async_energy_suggestions(hass: HomeAssistant) -> dict[str, Any]:
     """Sensoren uit de instellingen van het Energy-dashboard, voor zover bekend.
 
     Geeft een dict met (optioneel) ``grid_power``, ``pv_forecast_entries``,
-    ``pv_power`` en ``battery_soc``. Alles is een suggestie: de gebruiker kan
-    het in de wizard aanpassen.
+    ``pv_power``, ``battery_soc``, ``price_sensor`` en ``export_price_sensor``.
+    Alles is een suggestie: de gebruiker kan het in de wizard aanpassen.
     """
     out: dict[str, Any] = {"pv_forecast_entries": [], "pv_power": []}
     try:
@@ -202,6 +202,7 @@ async def async_energy_suggestions(hass: HomeAssistant) -> dict[str, Any]:
     for source in prefs.get("energy_sources", []):
         kind = source.get("type")
         if kind == "grid":
+            _suggest_prices(source, out)
             rate = source.get("stat_rate")
             if not rate:
                 for power in source.get("power") or []:  # oud formaat
@@ -222,3 +223,23 @@ async def async_energy_suggestions(hass: HomeAssistant) -> dict[str, Any]:
             if soc and soc.startswith("sensor.") and "battery_soc" not in out:
                 out["battery_soc"] = soc
     return out
+
+
+def _suggest_prices(source: dict[str, Any], out: dict[str, Any]) -> None:
+    """Prijssensoren van een netbron: het nieuwe en het oude formaat.
+
+    Nieuw: ``entity_energy_price`` en ``entity_energy_price_export`` op de bron.
+    Oud: ``flow_from[].entity_energy_price`` en ``flow_to[].entity_energy_price``.
+    De eerste sensor die gevonden wordt, telt.
+    """
+
+    def _take(key: str, entity: Any) -> None:
+        if isinstance(entity, str) and entity.startswith("sensor.") and key not in out:
+            out[key] = entity
+
+    _take("price_sensor", source.get("entity_energy_price"))
+    _take("export_price_sensor", source.get("entity_energy_price_export"))
+    for flow in source.get("flow_from") or []:
+        _take("price_sensor", flow.get("entity_energy_price"))
+    for flow in source.get("flow_to") or []:
+        _take("export_price_sensor", flow.get("entity_energy_price"))

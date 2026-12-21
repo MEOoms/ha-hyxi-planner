@@ -54,22 +54,39 @@ def test_unit_detection(uom, unit):
     assert prices.unit_from_uom(uom) == unit
 
 
-def test_buy_and_sell_spot():
-    tariff = prices.TariffSettings(
-        price_type=prices.PRICE_TYPE_SPOT, supplier_markup=0.02, energy_tax=0.10, vat_pct=21,
-        export_factor=1.0, export_offset=-0.01,
-    )
-    buy, sell = prices.buy_and_sell(0.10, tariff)
-    assert buy == pytest.approx((0.10 + 0.02 + 0.10) * 1.21)
-    assert sell == pytest.approx(0.09)
+def test_apply_costs_spot():
+    costs = prices.PriceCosts(markup=0.02, energy_tax=0.10, vat_pct=21)
+    assert prices.apply_costs(0.10, costs) == pytest.approx((0.10 + 0.02 + 0.10) * 1.21)
 
 
-def test_buy_and_sell_all_in_roundtrip():
-    tariff = prices.TariffSettings(
-        price_type=prices.PRICE_TYPE_ALL_IN, supplier_markup=0.02, energy_tax=0.10, vat_pct=21,
-    )
-    buy, sell = prices.buy_and_sell((0.10 + 0.02 + 0.10) * 1.21, tariff)
-    assert sell == pytest.approx(0.10)
+def test_apply_costs_all_in_and_export_costs():
+    # All-in sensor: alles op 0 laten = de sensorprijs zelf.
+    assert prices.apply_costs(0.25, prices.PriceCosts()) == pytest.approx(0.25)
+    # Teruglevering: kale prijs min terugleverkosten, geen btw.
+    assert prices.apply_costs(0.08, prices.PriceCosts(markup=-0.02)) == pytest.approx(0.06)
+
+
+def test_migrate_old_price_options():
+    from custom_components.hyxi_planner import migrate_price_options
+
+    # All-in met aparte terugleversensor: precies om te zetten.
+    new, exact = migrate_price_options({
+        "price_type": "all_in", "supplier_markup": 0.02, "energy_tax": 0.1, "vat_pct": 21,
+        "export_price_sensor": "sensor.terug", "export_factor": 1.0, "export_offset": -0.01,
+    })
+    assert exact
+    assert (new["supplier_markup"], new["energy_tax"], new["vat_pct"]) == (0.0, 0.0, 0.0)
+    assert new["export_markup"] == -0.01
+    assert "price_type" not in new and "export_offset" not in new
+    # Kale prijs, factor 1: ook precies.
+    new, exact = migrate_price_options({
+        "price_type": "spot", "supplier_markup": 0.02, "energy_tax": 0.1, "vat_pct": 21,
+        "export_factor": 1.0, "export_offset": 0.01,
+    })
+    assert exact and new["vat_pct"] == 21 and new["export_markup"] == 0.01
+    # All-in zonder terugleversensor: niet precies, gebruiker moet kijken.
+    _new, exact = migrate_price_options({"price_type": "all_in", "export_factor": 1.0})
+    assert not exact
 
 
 def test_pv_periods_and_slots():
@@ -130,3 +147,17 @@ def test_load_profile_minimum():
     assert profile.load_for(T0) == 300  # 150 W wordt opgehoogd tot de ondergrens
     assert profile.load_for(T0 + timedelta(hours=1)) == 650
     assert forecast.LoadProfile(fallback_w=400).load_for(T0) == 400
+
+
+def test_price_sensors_from_energy_dashboard():
+    out: dict = {}
+    forecast._suggest_prices(
+        {"type": "grid", "entity_energy_price": "sensor.inkoop",
+         "entity_energy_price_export": "sensor.terug"}, out)
+    assert out == {"price_sensor": "sensor.inkoop", "export_price_sensor": "sensor.terug"}
+    out = {}
+    forecast._suggest_prices(
+        {"type": "grid",
+         "flow_from": [{"entity_energy_price": None}, {"entity_energy_price": "sensor.oud_in"}],
+         "flow_to": [{"entity_energy_price": "sensor.oud_uit"}]}, out)
+    assert out == {"price_sensor": "sensor.oud_in", "export_price_sensor": "sensor.oud_uit"}

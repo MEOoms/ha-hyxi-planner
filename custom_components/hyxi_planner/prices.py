@@ -50,8 +50,6 @@ UNIT_EUR_KWH = "eur_kwh"
 UNIT_EUR_MWH = "eur_mwh"
 UNIT_CT_KWH = "ct_kwh"
 
-PRICE_TYPE_SPOT = "spot"  # kale beursprijs, excl. opslag, belasting en btw
-PRICE_TYPE_ALL_IN = "all_in"  # inkoopprijs incl. opslag, belasting en btw
 
 
 @dataclass(frozen=True)
@@ -64,16 +62,16 @@ class PricePoint:
 
 
 @dataclass(frozen=True)
-class TariffSettings:
-    """Hoe een bronprijs wordt omgezet in inkoop- en terugleverprijs (EUR/kWh)."""
+class PriceCosts:
+    """Wat er bij een bronprijs komt om tot de echte prijs per kWh te komen.
 
-    price_type: str = PRICE_TYPE_SPOT
-    unit: str = UNIT_EUR_KWH
-    supplier_markup: float = 0.0  # EUR/kWh excl. btw
+    Prijs = (bronprijs + opslag + energiebelasting) x (1 + btw/100). Alles op
+    0 laten als de sensor al de echte prijs geeft (bijvoorbeeld all-in).
+    """
+
+    markup: float = 0.0  # EUR/kWh excl. btw; negatief mag (kosten bij teruglevering)
     energy_tax: float = 0.0  # EUR/kWh excl. btw
-    vat_pct: float = 21.0
-    export_factor: float = 1.0  # deel van de kale prijs dat je terugkrijgt
-    export_offset: float = 0.0  # EUR/kWh vaste vergoeding (+) of kosten (-)
+    vat_pct: float = 0.0
 
 
 def unit_from_uom(uom: str | None) -> str | None:
@@ -99,22 +97,9 @@ def to_eur_per_kwh(value: float, unit: str) -> float:
     return value
 
 
-def buy_and_sell(value_eur_kwh: float, tariff: TariffSettings) -> tuple[float, float]:
-    """Inkoop- en terugleverprijs (EUR/kWh) uit een bronprijs in EUR/kWh.
-
-    Aanname terugleveren: je krijgt ``export_factor`` x de kale prijs plus
-    ``export_offset``, zonder belasting en btw. Bij een all-in bronprijs wordt
-    de kale prijs teruggerekend door btw, belasting en opslag eraf te halen.
-    """
-    vat = 1 + tariff.vat_pct / 100
-    if tariff.price_type == PRICE_TYPE_ALL_IN:
-        buy = value_eur_kwh
-        spot = value_eur_kwh / vat - tariff.energy_tax - tariff.supplier_markup
-    else:
-        spot = value_eur_kwh
-        buy = (spot + tariff.supplier_markup + tariff.energy_tax) * vat
-    sell = spot * tariff.export_factor + tariff.export_offset
-    return buy, sell
+def apply_costs(value_eur_kwh: float, costs: PriceCosts) -> float:
+    """Echte prijs (EUR/kWh) uit een bronprijs in EUR/kWh."""
+    return (value_eur_kwh + costs.markup + costs.energy_tax) * (1 + costs.vat_pct / 100)
 
 
 def _parse_time(raw: Any) -> datetime | None:

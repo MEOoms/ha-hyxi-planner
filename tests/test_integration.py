@@ -88,14 +88,11 @@ async def _run_wizard(hass, device_id, solar=None):
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
+            # All-in sensor: afname zonder opslag; teruglevering = zelfde
+            # sensor min 0,10 terugleverkosten.
             "price_sensor": PRICE,
-            "price_type": "all_in",
             "price_unit": "auto",
-            "supplier_markup": 0.02,
-            "energy_tax": 0.1,
-            "vat_pct": 21,
-            "export_factor": 1.0,
-            "export_offset": 0.0,
+            "export_markup": -0.10,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -278,7 +275,7 @@ async def test_export_price_sensor_frank_format(hass: HomeAssistant, hyxi) -> No
         },
     )
     hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "export_price_sensor": "sensor.teruglevering", "export_offset": -0.02}
+        entry, options={**entry.options, "export_price_sensor": "sensor.teruglevering", "export_markup": -0.02}
     )
     await hass.async_block_till_done()
     runtime = entry.runtime_data
@@ -296,7 +293,7 @@ async def test_export_sensor_settable_in_options(hass: HomeAssistant, hyxi) -> N
     hass.states.async_set("sensor.teruglevering", "0.01", {"unit_of_measurement": "€/kWh"})
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "prices"})
-    data = {k: entry.options[k] for k in ("price_sensor", "price_type", "price_unit", "supplier_markup", "energy_tax", "vat_pct", "export_factor", "export_offset")}
+    data = {k: entry.options[k] for k in ("price_sensor", "price_unit", "supplier_markup", "energy_tax", "vat_pct", "export_markup")}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {**data, "export_price_sensor": "sensor.teruglevering"}
     )
@@ -470,3 +467,29 @@ async def test_hourly_price_option(hass: HomeAssistant, hyxi) -> None:
     await runtime.async_replan()
     buys = [s.buy for s in runtime.plan.steps if s.start >= start]
     assert buys and all(b == pytest.approx(0.25) for b in buys)
+
+
+async def test_old_price_options_are_migrated(hass: HomeAssistant, hyxi) -> None:
+    """Een entry van voor 0.5.0 wordt omgezet; bij twijfel komt er een melding."""
+    device, _calls = hyxi
+    new_entry = await _run_wizard(hass, device.id)
+    options = {
+        k: v for k, v in new_entry.options.items()
+        if k not in ("export_markup", "export_energy_tax", "export_vat_pct")
+    }
+    options.update({
+        "price_type": "all_in", "supplier_markup": 0.02, "energy_tax": 0.1, "vat_pct": 21,
+        "export_factor": 1.0, "export_offset": 0.0,
+    })
+    await hass.config_entries.async_remove(new_entry.entry_id)
+    old = MockConfigEntry(domain=DOMAIN, version=1, minor_version=1, data={}, options=options)
+    old.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(old.entry_id)
+    await hass.async_block_till_done()
+    assert old.minor_version == 2
+    assert "price_type" not in old.options
+    assert (old.options["supplier_markup"], old.options["vat_pct"]) == (0.0, 0.0)
+    from homeassistant.components import persistent_notification
+
+    ids = set(persistent_notification._async_get_or_create_notifications(hass))
+    assert f"{DOMAIN}_prijzen_omgezet" in ids
