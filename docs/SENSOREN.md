@@ -40,6 +40,33 @@ typen en kies de regel met het juiste apparaat eronder.
 | **Slimmelezer** (ruimte Meterkast) | – | ESPHome | Ja: netvermogen |
 | **Energy Price Forecast EU NL** | – | Energy Price Forecast EU | Ja: prijzen |
 
+## HYXI-namen: Nederlands en Engels
+
+De documentatie van de HYXI-integratie is Engels, jouw Home Assistant Nederlands.
+Deze tabel koppelt ze. De **sleutel** is de naam die de HYXI-documentatie en de
+code gebruiken; hij zit ook in de entity-id.
+
+| Nederlands (jouw HA) | Engels (HYXI-documentatie) | Sleutel | Apparaat | Entity-id |
+| :--- | :--- | :--- | :--- | :--- |
+| Batterij Laadstatus (SoC) | Battery State of Charge | `batSoc` | Battery 1502… | `sensor.hyxi_11902254700042_batsoc` |
+| Batterijvermogen | Battery Power | `pbat` | Battery 1502… | `sensor.hyxi_11902254700042_pbat` |
+| Batterijvermogen (Raw) | Battery Power (Raw) | `batP` | Battery 1502… | `sensor.hyxi_11902254700042_batp` |
+| Batterij Opladen | Battery Charging | `bat_charging` | Battery 1502… | `sensor.hyxi_11902254700042_bat_charging` |
+| Batterij Ontladen | Battery Discharging | `bat_discharging` | Battery 1502… | `sensor.hyxi_11902254700042_bat_discharging` |
+| Netvermogen | On-grid Power | `gridP` | HYXI Hybrid Inverter | `sensor.hyxi_11902254700042_gridp` |
+| Net Import | Grid Import | `grid_import` | HYXI Hybrid Inverter | `sensor.hyxi_11902254700042_grid_import` |
+| Net Teruglevering | Grid Export | `grid_export` | HYXI Hybrid Inverter | `sensor.hyxi_11902254700042_grid_export` |
+| Huisverbruik | Home Load | `home_load` | HYXI Hybrid Inverter | `sensor.hyxi_11902254700042_home_load` |
+| Off-grid vermogen | Off-grid Power | `offGridP` | HYXI Hybrid Inverter | `sensor.hyxi_11902254700042_offgridp` |
+| Energiebeheer (schakelaar) | Energy Manager | `em_enabled` | Energy Manager | – |
+| EM-status | EM Status | `em_status` | Energy Manager | – |
+| Apparaatcontrole en -bescherming inschakelen (optie, tandwiel bij *HYXI Modbus*) | Enable Device Control & Protection | `enable_battery_control` | – | – |
+
+De namen komen uit de vertaalbestanden van de HYXI-integratie (`nl.json` en
+`en.json`). De entity-ids volgen uit de code (`sensor.hyxi_<serienummer>_<sleutel>`),
+bevestigd door `…_home_load`. De apparaten van de laatste drie regels en de
+entity-ids van de schakelaars heb ik niet nagekeken.
+
 ## Stap Batterij
 
 | Veld in de planner | Sensornaam / waarde | Apparaat | Subapparaat van | Eenheid | Entity-id |
