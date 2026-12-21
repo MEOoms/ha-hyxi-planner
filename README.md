@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.4.7, test)
+# HYXI Energieplanner (versie 0.4.8, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -223,8 +223,14 @@ tegen gepland) en een apart tabblad voor de bediening.
   prognose werkt. Een echte Forecast.Solar- of Solcast-prognose (Solcast Solar is wat Marcel gebruikt) is nog niet getest.
 - De prijsformaten zijn getest met voorbeelddata, niet met jouw echte sensor. De
   route via de Nord Pool-integratie van Home Assistant zelf is nog niet getest.
-- Terugleveren: je krijgt *factor × kale prijs + vaste vergoeding*, zonder
-  belasting en btw. Klopt dat niet met je contract, laat het weten.
+- Terugleveren (zolang er geen aparte terugleverprijssensor is): de planner
+  rekent de **kale beursprijs** terug uit je all-in prijssensor (all-in ÷ (1 +
+  btw) − energiebelasting − opslag) en geeft voor terugleveren
+  *deel × kale beursprijs + vaste vergoeding*. Het *deel* (standaard 1) en de
+  *vaste vergoeding* (standaard 0, negatief = terugleverkosten) stel je in bij
+  Stroomprijzen. Vul daar dus ook **opslag** en **energiebelasting** in, anders
+  rekent hij een te hoge terugleverprijs. Over de kale prijs komt geen belasting
+  of btw.
 - Restwaarde: energie die aan het eind van de planhorizon nog in de batterij zit,
   telt mee voor 90 % van de gemiddelde inkoopprijs (na ontlaadverlies en
   slijtage).
