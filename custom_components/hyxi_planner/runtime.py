@@ -156,6 +156,25 @@ def _power_w(state: State | None) -> float | None:
     return value
 
 
+def price_sanity_warning(pairs: list[tuple[float, float]]) -> str | None:
+    """Waarschuwing als de terugleverprijs gelijk aan of hoger dan de inkoopprijs is.
+
+    Zonder salderen komt dat in Nederland bij een goed ingestelde planner
+    vrijwel niet voor (inkoop draagt energiebelasting). Het wijst meestal op
+    een instelfout, bijvoorbeeld een lege terugleversensor bij een all-in
+    afnamesensor. Alleen een waarschuwing: met salderen kan het kloppen.
+    """
+    above = sum(1 for buy, sell in pairs if sell >= buy - 1e-6)
+    if not above:
+        return None
+    return (
+        f"Terugleverprijs gelijk aan of hoger dan inkoopprijs in {above} van de "
+        f"{len(pairs)} kwartieren. Klopt dat niet met je contract, controleer dan "
+        "Configureren > Stroomprijzen (bijvoorbeeld een lege terugleversensor "
+        "bij een all-in afnamesensor)."
+    )
+
+
 class PlannerRuntime:
     """Alles wat de integratie tijdens het draaien doet."""
 
@@ -164,6 +183,7 @@ class PlannerRuntime:
         self.entry = entry
         self.plan: Plan | None = None
         self.plan_error: str | None = None
+        self.price_warning: str | None = None
         self.status: str = STATUS_OFF
         self.status_detail: str = ""
         self.enabled: bool = False
@@ -292,6 +312,7 @@ class PlannerRuntime:
             return
         self._planning = True
         self.plan_error = None
+        self.price_warning = None
         try:
             plan = await self._async_build_plan()
             self.plan = plan
@@ -328,9 +349,20 @@ class PlannerRuntime:
                 return Plan(created=now)
             buy_costs, sell_costs = self._price_costs()
             starts = prices.slot_starts(points, now)[:max_slots]
-            export_points, export_unit = await self._async_export_points()
-            if hourly:
-                export_points = prices.to_hourly(export_points)
+            export_points: list[prices.PricePoint] = []
+            export_unit = prices.UNIT_EUR_KWH
+            export_entity = self.opt(CONF_EXPORT_PRICE_SENSOR)
+            if export_entity:
+                # Een gekozen terugleversensor zonder prijzen: niet stilletjes
+                # met de afnameprijs rekenen, maar geen plan (= eigen verbruik).
+                export_points, export_unit = await self._async_sensor_points(
+                    export_entity, PRICE_UNIT_AUTO
+                )
+                if hourly:
+                    export_points = prices.to_hourly(export_points)
+                if not export_points:
+                    self.plan_error = "Geen prijzen gevonden in de terugleverprijssensor"
+                    return Plan(created=now)
             price_of = {}
             for start in starts:
                 raw = prices.price_for_slot(points, start)
@@ -350,6 +382,10 @@ class PlannerRuntime:
         if not starts:
             self.plan_error = "Geen kwartieren met een bekende prijs"
             return Plan(created=now)
+        if goal != GOAL_SELF_CONSUMPTION:
+            self.price_warning = price_sanity_warning(
+                [price_of[s] for s in starts]
+            )
 
         profile = await self._async_profile()
         periods = await forecast.async_get_pv_periods(
@@ -408,12 +444,23 @@ class PlannerRuntime:
         )
 
     async def _async_price_points(self) -> tuple[list[prices.PricePoint], str]:
-        """Prijspunten en hun eenheid."""
-        entity_id = self.opt(CONF_PRICE_SENSOR)
+        """Prijspunten van de afnamesensor en hun eenheid."""
+        return await self._async_sensor_points(
+            self.opt(CONF_PRICE_SENSOR), self.opt(CONF_PRICE_UNIT)
+        )
+
+    async def _async_sensor_points(
+        self, entity_id: str | None, unit_opt: str
+    ) -> tuple[list[prices.PricePoint], str]:
+        """Prijspunten van een prijssensor (afname of teruglevering) en hun eenheid.
+
+        Voor beide richtingen hetzelfde: de prijslijst uit de attributen, of via
+        de Nord Pool-integratie van HA zelf. Opslag, belasting en btw komen er
+        later bij (zie ``_price_costs``).
+        """
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is None:
             return [], prices.UNIT_EUR_KWH
-        unit_opt = self.opt(CONF_PRICE_UNIT)
         reg = er.async_get(self.hass).async_get(entity_id)
         if reg is not None and reg.platform == "nordpool" and reg.config_entry_id:
             points = await self._async_nordpool_points(reg.config_entry_id)
@@ -427,29 +474,6 @@ class PlannerRuntime:
                 prices.unit_from_uom(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
                 or prices.UNIT_EUR_KWH
             )
-        return points, unit
-
-    async def _async_export_points(self) -> tuple[list[prices.PricePoint], str]:
-        """Terugleverprijzen uit een aparte sensor, als die is gekozen.
-
-        Opslag, belasting en btw voor teruglevering komen er nog bij.
-        """
-        entity_id = self.opt(CONF_EXPORT_PRICE_SENSOR)
-        state = self.hass.states.get(entity_id) if entity_id else None
-        if state is None:
-            if entity_id:
-                self.plan_error = "Terugleverprijssensor heeft geen waarde"
-            return [], prices.UNIT_EUR_KWH
-        points = prices.points_from_attributes(state.attributes)
-        if not points:
-            self.plan_error = (
-                "Geen prijslijst in de terugleverprijssensor; "
-                "terugleverprijs berekend uit de afnamesensor"
-            )
-        unit = (
-            prices.unit_from_uom(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
-            or prices.UNIT_EUR_KWH
-        )
         return points, unit
 
     async def _async_nordpool_points(self, entry_id: str) -> list[prices.PricePoint]:

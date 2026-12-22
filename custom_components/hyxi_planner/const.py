@@ -37,7 +37,6 @@ CONF_PV_MAX_W = "pv_max_w"
 # ── Prijzen ───────────────────────────────────────────────────────────────
 CONF_PRICE_SENSOR = "price_sensor"
 CONF_EXPORT_PRICE_SENSOR = "export_price_sensor"
-CONF_PRICE_TYPE = "price_type"
 CONF_PRICE_UNIT = "price_unit"
 CONF_MARKUP = "supplier_markup"
 CONF_ENERGY_TAX = "energy_tax"

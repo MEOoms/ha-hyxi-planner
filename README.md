@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.5.0, test)
+# HYXI Energieplanner (versie 0.5.1, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -239,6 +239,12 @@ tegen gepland) en een apart tabblad voor de bediening.
   is je afnamesensor all-in, dan is de terugleverprijs die all-in prijs plus wat
   je bij teruglevering invult. Dat is meestal te hoog: kies dan een sensor met
   de kale beursprijs voor teruglevering.
+- Veiligheid: is een terugleversensor gekozen maar geeft die geen prijzen, dan
+  maakt de planner **geen plan** (de batterij gaat op eigen verbruik) in plaats
+  van met de afnameprijs te rekenen. Is de terugleverprijs in een kwartier gelijk
+  aan of hoger dan de inkoopprijs, dan staat er een waarschuwing in het attribuut
+  *prijs_waarschuwing* van de sensor **Status** (ook op het dashboard). Met
+  salderen kan dat kloppen; zonder salderen wijst het meestal op een instelfout.
 - Instellingen van voor 0.5.0 worden bij de update omgezet. Kon dat niet precies
   (all-in zonder terugleversensor), dan krijg je een melding om de
   terugleverprijs te controleren.

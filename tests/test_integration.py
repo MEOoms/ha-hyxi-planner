@@ -493,3 +493,113 @@ async def test_old_price_options_are_migrated(hass: HomeAssistant, hyxi) -> None
 
     ids = set(persistent_notification._async_get_or_create_notifications(hass))
     assert f"{DOMAIN}_prijzen_omgezet" in ids
+
+
+def _flat_prices(value, hours=24, step_min=60):
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    n = hours * 60 // step_min
+    return {
+        "raw_today": [
+            {
+                "start": (start + timedelta(minutes=step_min * k)).isoformat(),
+                "end": (start + timedelta(minutes=step_min * (k + 1))).isoformat(),
+                "value": value(k) if callable(value) else value,
+            }
+            for k in range(n)
+        ],
+        "unit_of_measurement": "EUR/kWh",
+    }
+
+
+async def test_price_formula_both_directions(hass: HomeAssistant, hyxi) -> None:
+    """Afname en teruglevering elk: (sensor + opslag + belasting) x (1 + btw)."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.states.async_set(PRICE, "0.10", _flat_prices(0.10))
+    hass.states.async_set("sensor.spot_terug", "0.08", _flat_prices(0.08))
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options,
+        "supplier_markup": 0.02, "energy_tax": 0.10, "vat_pct": 21,
+        "export_price_sensor": "sensor.spot_terug",
+        "export_markup": -0.02, "export_energy_tax": 0.0, "export_vat_pct": 10,
+    })
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    step = runtime.current_step()
+    assert step is not None, runtime.plan_error
+    assert step.buy == pytest.approx((0.10 + 0.02 + 0.10) * 1.21)
+    assert step.sell == pytest.approx((0.08 - 0.02) * 1.10)
+    assert runtime.price_warning is None
+    state = hass.states.get("sensor.hyxi_energieplanner_inkoopprijs_nu")
+    assert float(state.state) == pytest.approx(round((0.22) * 1.21, 5))
+
+
+async def test_export_without_sensor_uses_import_source(hass: HomeAssistant, hyxi) -> None:
+    """Geen terugleversensor: dezelfde bronprijs, met de terugleverinstellingen."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.states.async_set(PRICE, "0.10", _flat_prices(0.10))
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options,
+        "supplier_markup": 0.02, "energy_tax": 0.10, "vat_pct": 21,
+        "export_markup": 0.01, "export_energy_tax": 0.0, "export_vat_pct": 0,
+    })
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    step = runtime.current_step()
+    assert step.buy == pytest.approx(0.22 * 1.21)
+    assert step.sell == pytest.approx(0.11)
+
+
+async def test_export_sensor_without_prices_gives_no_plan(hass: HomeAssistant, hyxi) -> None:
+    """Gekozen terugleversensor zonder prijslijst: geen plan, niet de afnameprijs."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.states.async_set("sensor.leeg", "0.05", {"unit_of_measurement": "EUR/kWh"})
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "export_price_sensor": "sensor.leeg"}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    assert not runtime.plan.steps
+    assert "terugleverprijssensor" in runtime.plan_error
+
+
+async def test_equal_prices_give_warning(hass: HomeAssistant, hyxi) -> None:
+    """All-in afname zonder terugleversensor en zonder kosten: waarschuwing."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    options = {**entry.options}
+    options.pop("export_markup", None)
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    assert runtime.plan.steps
+    assert runtime.price_warning is not None
+    status = hass.states.get("sensor.hyxi_energieplanner_status")
+    assert status.attributes["prijs_waarschuwing"] == runtime.price_warning
+
+
+async def test_hourly_applies_to_export_sensor(hass: HomeAssistant, hyxi) -> None:
+    """Uurprijs: ook de terugleversensor wordt per uur gemiddeld."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.states.async_set(PRICE, "0.30", _flat_prices(0.30, step_min=15))
+    hass.states.async_set(
+        "sensor.spot_terug", "0.0",
+        _flat_prices(lambda k: [0.0, 0.04, 0.08, 0.12][k % 4], step_min=15),
+    )
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "price_period": "hour",
+        "export_price_sensor": "sensor.spot_terug", "export_markup": 0.0,
+    })
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    assert runtime.plan.steps, runtime.plan_error
+    for step in runtime.plan.steps:
+        assert step.sell == pytest.approx(0.06)

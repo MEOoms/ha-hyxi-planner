@@ -31,6 +31,10 @@ views:
                 entity: sensor.hyxi_energieplanner_status
                 attribute: uitleg
                 name: Uitleg
+              - type: attribute
+                entity: sensor.hyxi_energieplanner_status
+                attribute: prijs_waarschuwing
+                name: Prijswaarschuwing
               - entity: sensor.hyxi_energieplanner_huidige_actie
               - entity: binary_sensor.hyxi_energieplanner_wijkt_af_van_plan
               - entity: switch.hyxi_energieplanner_planner_actief

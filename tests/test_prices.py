@@ -161,3 +161,11 @@ def test_price_sensors_from_energy_dashboard():
          "flow_from": [{"entity_energy_price": None}, {"entity_energy_price": "sensor.oud_in"}],
          "flow_to": [{"entity_energy_price": "sensor.oud_uit"}]}, out)
     assert out == {"price_sensor": "sensor.oud_in", "export_price_sensor": "sensor.oud_uit"}
+
+
+def test_price_sanity_warning():
+    from custom_components.hyxi_planner.runtime import price_sanity_warning
+
+    assert price_sanity_warning([(0.30, 0.08), (0.25, 0.05)]) is None
+    warning = price_sanity_warning([(0.30, 0.30), (0.25, 0.05), (0.20, 0.21)])
+    assert warning is not None and "2 van de 3" in warning

@@ -70,6 +70,7 @@ class StatusSensor(PlannerEntity, SensorEntity):
         return {
             "uitleg": rt.status_detail,
             "plan_fout": rt.plan_error,
+            "prijs_waarschuwing": rt.price_warning,
             "laatste_fout": rt.last_error,
             "plan_gemaakt": rt.plan.created.isoformat() if rt.plan else None,
         }

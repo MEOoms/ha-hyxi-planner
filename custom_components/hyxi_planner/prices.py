@@ -51,7 +51,6 @@ UNIT_EUR_MWH = "eur_mwh"
 UNIT_CT_KWH = "ct_kwh"
 
 
-
 @dataclass(frozen=True)
 class PricePoint:
     """Een prijs (in de eenheid van de bron) voor een tijdvak."""
