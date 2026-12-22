@@ -297,6 +297,20 @@ async def _forecast_options(hass: HomeAssistant) -> list[selector.SelectOptionDi
     ]
 
 
+def _only_known_forecasts(
+    values: dict[str, Any], options: list[selector.SelectOptionDict]
+) -> dict[str, Any]:
+    """Laat alleen prognoses staan die nog als keuze bestaan.
+
+    Het Energie-dashboard kan nog een prognose noemen die niet (meer) bestaat,
+    bijvoorbeeld na het opnieuw installeren van Solcast. Zo'n onbekende keuze
+    zou het formulier blokkeren ("value must be one of ...").
+    """
+    known = {opt["value"] for opt in options}
+    chosen = [e for e in (values.get(CONF_PV_FORECAST_ENTRIES) or []) if e in known]
+    return {**values, CONF_PV_FORECAST_ENTRIES: chosen or None}
+
+
 def _hyxi_soc_entity(hass: HomeAssistant) -> str | None:
     """De SOC-sensor van de HYXI-integratie, als er precies een is."""
     found = [
@@ -402,6 +416,7 @@ class HyxiPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_PV_FORECAST_ENTRIES: self._suggest.get("pv_forecast_entries") or None,
             **self._values,
         }
+        values = _only_known_forecasts(values, options)
         return self.async_show_form(step_id="sensors", data_schema=_with_values(schema, values))
 
     async def async_step_solar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -466,11 +481,13 @@ class HyxiPlannerOptionsFlow(OptionsFlow):
         )
 
     async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        schema = sensors_schema(await _forecast_options(self.hass))
+        options = await _forecast_options(self.hass)
+        schema = sensors_schema(options)
         if user_input is not None:
             return self._save(user_input, schema)
+        values = _only_known_forecasts(self._current, options)
         return self.async_show_form(
-            step_id="sensors", data_schema=_with_values(schema, self._current)
+            step_id="sensors", data_schema=_with_values(schema, values)
         )
 
     async def async_step_solar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

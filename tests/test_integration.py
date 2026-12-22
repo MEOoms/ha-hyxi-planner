@@ -603,3 +603,40 @@ async def test_hourly_applies_to_export_sensor(hass: HomeAssistant, hyxi) -> Non
     assert runtime.plan.steps, runtime.plan_error
     for step in runtime.plan.steps:
         assert step.sell == pytest.approx(0.06)
+
+
+async def test_unknown_forecast_from_dashboard_is_not_suggested(hass: HomeAssistant, hyxi) -> None:
+    """Het Energie-dashboard noemt een prognose die niet als keuze bestaat:
+    die mag niet worden voorgesteld, anders blokkeert het formulier."""
+    device, _calls = hyxi
+    options = [{"value": "SOLCAST_NU", "label": "Solcast Solar"}]
+    suggest = {"pv_forecast_entries": ["OUD_WEG", "SOLCAST_NU"], "pv_power": []}
+    with patch(
+        "custom_components.hyxi_planner.config_flow._forecast_options", return_value=options
+    ), patch(
+        "custom_components.hyxi_planner.config_flow.async_energy_suggestions",
+        return_value=suggest,
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"goal": "cost", "reserve_pct": 20}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"hyxi_device": device.id, "soc_sensor": SOC, "capacity_wh": 20000,
+             "max_charge_w": 5000, "max_discharge_w": 5000, "soc_min": 10, "soc_max": 100},
+        )
+        assert result["step_id"] == "sensors"
+        suggested = {
+            str(k): (k.description or {}).get("suggested_value")
+            for k in result["data_schema"].schema
+        }
+        assert suggested["pv_forecast_entries"] == ["SOLCAST_NU"]
+        # Het voorstel indienen zoals de browser dat doet, werkt.
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"grid_power": GRID, "pv_forecast_entries": suggested["pv_forecast_entries"]},
+        )
+        assert result["step_id"] == "solar"

@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.5.1, test)
+# HYXI Energieplanner (versie 0.5.2, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
