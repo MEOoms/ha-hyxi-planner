@@ -274,10 +274,12 @@ class HyxiPlannerCard extends HTMLElement {
     const x = (t) => pad.l + ((t - t0) / (t1 - t0)) * innerW;
 
     // Panelen: [y, hoogte]
+    // Grafiekhoogtes groeien mee met de breedte (tot 1,8 keer).
+    const k = Math.min(Math.max(innerW / 640, 1), 1.8);
     const lane = { y: 4, h: 48 };
-    const price = { y: 82, h: 112 };
-    const power = { y: 226, h: 136 };
-    const soc = { y: 394, h: 90 };
+    const price = { y: lane.y + lane.h + 30, h: Math.round(112 * k) };
+    const power = { y: price.y + price.h + 32, h: Math.round(136 * k) };
+    const soc = { y: power.y + power.h + 32, h: Math.round(90 * k) };
     const axisY = soc.y + soc.h + 16;
     const height = axisY + 6;
 
@@ -565,11 +567,12 @@ class HyxiPlannerCard extends HTMLElement {
 }
 
 const STYLE = `<style>
+  :host { display: block; }
   ha-card { padding: 16px; }
   .title { font-size: 16px; font-weight: 500; margin-bottom: 10px; color: var(--primary-text-color); }
   .wrap { position: relative; }
   svg { display: block; overflow: visible; font-family: inherit; }
-  .lane { font-size: 11px; font-weight: 500; fill: var(--primary-text-color); pointer-events: none; }
+  .lane { font-size: 12px; font-weight: 500; fill: var(--primary-text-color); pointer-events: none; }
   .lane.on { fill: #fff; }
   .base { stroke: var(--divider-color, #ddd); stroke-width: 1; }
   .grid { stroke: var(--divider-color, #ddd); stroke-width: 1; stroke-opacity: .45; }
@@ -583,8 +586,8 @@ const STYLE = `<style>
   .zero { stroke: var(--secondary-text-color, #888); stroke-dasharray: 2 3; }
   .now { stroke: var(--primary-color, #03a9f4); stroke-width: 1.5; stroke-dasharray: 3 3; }
   .cursor { stroke: var(--primary-text-color); stroke-opacity: .35; }
-  .tick, .ylab { font-size: 10px; fill: var(--secondary-text-color, #888); }
-  .ylab { font-size: 11px; font-weight: 500; fill: var(--primary-text-color); opacity: .8; }
+  .tick, .ylab { font-size: 12px; fill: var(--secondary-text-color, #888); }
+  .ylab { font-size: 13px; font-weight: 500; fill: var(--primary-text-color); opacity: .8; }
   .unit { font-weight: 400; fill: var(--secondary-text-color); }
   .tick.strong { font-weight: 600; fill: var(--primary-text-color); }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px 44px; }
