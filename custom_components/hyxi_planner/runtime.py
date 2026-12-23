@@ -107,6 +107,9 @@ from .planner import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Tijdlijnkaart: hoogstens 7 dagen aan bekende prijzen doorgeven.
+MAX_CURVE_SLOTS = 7 * 24 * 60 // SLOT_MINUTES
+
 # Vermogensregeling op P1: welk deel van de afwijking per stap wordt bijgestuurd.
 _P1_GAIN = 0.8
 # Venster voor het gemiddelde van de netmeter (s).
@@ -184,6 +187,10 @@ class PlannerRuntime:
         self.plan: Plan | None = None
         self.plan_error: str | None = None
         self.price_warning: str | None = None
+        # Alle bekende inkoopprijzen vanaf nu (ook voorbij de planhorizon) en het
+        # einde van de planhorizon, voor de tijdlijnkaart.
+        self.price_curve: list[tuple[datetime, float]] = []
+        self.horizon_end: datetime | None = None
         self.status: str = STATUS_OFF
         self.status_detail: str = ""
         self.enabled: bool = False
@@ -313,6 +320,8 @@ class PlannerRuntime:
         self._planning = True
         self.plan_error = None
         self.price_warning = None
+        self.price_curve = []
+        self.horizon_end = None
         try:
             plan = await self._async_build_plan()
             self.plan = plan
@@ -332,6 +341,9 @@ class PlannerRuntime:
 
         goal = self.opt(CONF_GOAL)
         max_slots = int(float(self.opt(CONF_HORIZON_H)) * 60 / SLOT_MINUTES)
+        self.horizon_end = now.replace(
+            minute=now.minute - now.minute % SLOT_MINUTES, second=0, microsecond=0
+        ) + timedelta(minutes=SLOT_MINUTES * max_slots)
 
         if goal == GOAL_SELF_CONSUMPTION:
             first = now.replace(
@@ -348,7 +360,26 @@ class PlannerRuntime:
                 self.plan_error = "Geen prijzen gevonden in de prijssensor"
                 return Plan(created=now)
             buy_costs, sell_costs = self._price_costs()
-            starts = prices.slot_starts(points, now)[:max_slots]
+            all_starts = prices.slot_starts(points, now)
+            # Voor de kaart: ook de bekende prijzen van vandaag vóór nu (vanaf 00:00).
+            past = []
+            t = dt_util.start_of_local_day(dt_util.as_local(now))
+            first_slot = all_starts[0] if all_starts else now
+            while t < first_slot:
+                if prices.price_for_slot(points, t) is not None:
+                    past.append(t)
+                t += timedelta(minutes=SLOT_MINUTES)
+            self.price_curve = [
+                (
+                    start,
+                    prices.apply_costs(
+                        prices.to_eur_per_kwh(prices.price_for_slot(points, start), unit),
+                        buy_costs,
+                    ),
+                )
+                for start in past + all_starts[:MAX_CURVE_SLOTS]
+            ]
+            starts = all_starts[:max_slots]
             export_points: list[prices.PricePoint] = []
             export_unit = prices.UNIT_EUR_KWH
             export_entity = self.opt(CONF_EXPORT_PRICE_SENSOR)

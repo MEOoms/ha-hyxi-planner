@@ -8,7 +8,12 @@
  *   type: custom:hyxi-planner-card
  *   entity: sensor.hyxi_energieplanner_plan   # optioneel
  *   title: Plan                               # optioneel, leeg = geen titel
- *   hours: 48                                 # optioneel, hoeveel uur tonen
+ *   hours: 48                                 # optioneel, hoogstens zoveel uur tonen
+ *   costs: true                               # optioneel, kosten en besparing tonen
+ *
+ * De tijdas begint om 00:00 vandaag en loopt minstens tot het einde van de
+ * planhorizon, en verder zolang er prijzen bekend zijn. Een stuk zonder plan
+ * wordt grijs gearceerd.
  */
 
 const ACTIONS = {
@@ -26,6 +31,16 @@ const COLORS = {
 };
 
 const DAYS = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+
+// Kosten- en besparingssensoren (vaste ids, zie ids.py).
+const COST_SENSORS = [
+  ["verwachte_kosten_plan", "Kosten plan"],
+  ["kosten_zonder_batterij", "Zonder batterij"],
+  ["verwachte_besparing", "Besparing plan"],
+  ["bespaard_vandaag", "Bespaard vandaag"],
+  ["bespaard_totaal", "Bespaard totaal"],
+];
 const QUARTER_MS = 15 * 60 * 1000;
 
 const fmt = (value, digits = 1) =>
@@ -90,7 +105,8 @@ class HyxiPlannerCard extends HTMLElement {
     this._config = {
       entity: "sensor.hyxi_energieplanner_plan",
       title: "Plan",
-      hours: 48,
+      hours: null,
+      costs: true,
       ...config,
     };
     this._key = null;
@@ -114,10 +130,34 @@ class HyxiPlannerCard extends HTMLElement {
     return id ? hass.states[id] : undefined;
   }
 
+  // Een sensor van de planner op zijn vaste id, of anders een die erop eindigt.
+  _sensor(objectId) {
+    const hass = this._hass;
+    const suffix = `hyxi_energieplanner_${objectId}`;
+    const direct = hass.states[`sensor.${suffix}`];
+    if (direct) return direct;
+    const id = Object.keys(hass.states).find(
+      (e) => e.startsWith("sensor.") && e.endsWith(suffix)
+    );
+    return id ? hass.states[id] : undefined;
+  }
+
+  _costValues() {
+    if (!this._config.costs) return [];
+    return COST_SENSORS.map(([id, label]) => {
+      const st = this._sensor(id);
+      const v = st ? Number(st.state) : NaN;
+      return { label, value: Number.isFinite(v) ? v : null };
+    });
+  }
+
   set hass(hass) {
     this._hass = hass;
     const state = this._planState();
-    const key = state ? state.last_updated : "none";
+    const key = [
+      state ? state.last_updated : "none",
+      ...this._costValues().map((c) => c.value),
+    ].join("|");
     if (key !== this._key) {
       this._key = key;
       this._render();
@@ -132,20 +172,39 @@ class HyxiPlannerCard extends HTMLElement {
     return { entity: "sensor.hyxi_energieplanner_plan" };
   }
 
+  _limit() {
+    const h = Number(this._config.hours);
+    return h > 0 ? Date.now() + h * 3600000 : Infinity;
+  }
+
   _rows() {
     const state = this._planState();
     const raw = (state && state.attributes.kwartieren) || [];
-    const limit = Date.now() + this._config.hours * 3600000;
+    const limit = this._limit();
     return raw
       .map((r) => ({ ...r, t: new Date(r.start).getTime() }))
       .filter((r) => !Number.isNaN(r.t) && r.t < limit);
+  }
+
+  // Alle bekende inkoopprijzen (ook voorbij het plan) en het einde van de horizon.
+  _extra() {
+    const state = this._planState();
+    const attrs = (state && state.attributes) || {};
+    const limit = this._limit();
+    const prices = (attrs.prijzen || [])
+      .map((p) => ({ t: new Date(p.start).getTime(), inkoop: p.inkoop }))
+      .filter((p) => !Number.isNaN(p.t) && p.t < limit && Number.isFinite(p.inkoop));
+    const h = attrs.horizon_einde ? new Date(attrs.horizon_einde).getTime() : NaN;
+    return { prices, horizonEnd: Number.isNaN(h) ? null : Math.min(h, limit) };
   }
 
   _render(resizeOnly = false) {
     if (!this.shadowRoot || !this._hass) return;
     if (resizeOnly && !this._rowsCache) return;
     const rows = resizeOnly ? this._rowsCache : this._rows();
+    const extra = resizeOnly ? this._extraCache : this._extra();
     this._rowsCache = rows;
+    this._extraCache = extra;
     const width = Math.max(this.clientWidth || 600, 320);
     const title = this._config.title
       ? `<div class="title">${this._config.title}</div>`
@@ -159,8 +218,17 @@ class HyxiPlannerCard extends HTMLElement {
 
     const pad = { l: 44, r: 12 };
     const innerW = width - 32 - pad.l - pad.r; // ha-card padding
-    const t0 = rows[0].t;
-    const t1 = rows[rows.length - 1].t + QUARTER_MS;
+    const planStart = rows[0].t;
+    const today = new Date(Date.now());
+    today.setHours(0, 0, 0, 0);
+    const t0 = Math.min(today.getTime(), planStart);
+    const planEnd = rows[rows.length - 1].t + QUARTER_MS;
+    // Prijslijn: alle bekende prijzen vanaf het begin van het plan, anders die van het plan.
+    const curve = extra.prices.filter((p) => p.t >= t0);
+    const priceRows = curve.length ? curve : rows;
+    const priceEnd = priceRows[priceRows.length - 1].t + QUARTER_MS;
+    // Minstens tot het einde van de horizon, verder zolang er prijzen zijn.
+    const t1 = Math.max(planEnd, extra.horizonEnd || 0, priceEnd);
     const x = (t) => pad.l + ((t - t0) / (t1 - t0)) * innerW;
 
     // Panelen: [y, hoogte]
@@ -171,7 +239,12 @@ class HyxiPlannerCard extends HTMLElement {
     const axisY = soc.y + soc.h + 16;
     const height = axisY + 6;
 
-    const svg = [];
+    const svg = [
+      `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="var(--secondary-text-color, #888)" fill-opacity="0.06"/>
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--secondary-text-color, #888)" stroke-opacity="0.3" stroke-width="1.5"/>
+      </pattern></defs>`,
+    ];
 
     // Actiebalk
     for (const b of blocks(rows)) {
@@ -192,6 +265,23 @@ class HyxiPlannerCard extends HTMLElement {
       }
     }
 
+    // Stuk zonder plan: arceren en zeggen waarom.
+    const gaps = [];
+    if (t0 < planStart) gaps.push([t0, planStart, "Verleden"]);
+    const hEnd = extra.horizonEnd || planEnd;
+    if (planEnd < Math.min(hEnd, t1)) gaps.push([planEnd, Math.min(hEnd, t1), "Nog geen prijzen"]);
+    if (Math.max(planEnd, hEnd) < t1) gaps.push([Math.max(planEnd, hEnd), t1, "Buiten planhorizon"]);
+    for (const [ga, gb, label] of gaps) {
+      const xa = x(ga);
+      const w = x(gb) - xa;
+      svg.push(
+        `<rect x="${xa}" y="${lane.y}" width="${Math.max(w - 1.5, 1)}" height="${lane.h}" rx="5" fill="url(#hatch)"><title>${label}</title></rect>`
+      );
+      if (w > label.length * 5.8 + 12) {
+        svg.push(`<text x="${xa + 6}" y="${lane.y + lane.h / 2 + 4}" class="lane muted">${label}</text>`);
+      }
+    }
+
     // Hulplijnen per paneel
     const panel = (p, label, unit) =>
       svg.push(
@@ -202,7 +292,7 @@ class HyxiPlannerCard extends HTMLElement {
       svg.push(`<text x="${pad.l - 8}" y="${y + 3.5}" class="tick" text-anchor="end">${text}</text>`);
 
     // Prijs (traplijn)
-    const prices = rows.map((r) => r.inkoop);
+    const prices = priceRows.map((r) => r.inkoop);
     const rawMin = Math.min(...prices);
     const rawMax = Math.max(...prices);
     const room = Math.max((rawMax - rawMin) * 0.12, 0.005);
@@ -218,7 +308,7 @@ class HyxiPlannerCard extends HTMLElement {
       );
     }
     let d = "";
-    rows.forEach((r, i) => {
+    priceRows.forEach((r, i) => {
       const xa = x(r.t);
       const xb = x(r.t + QUARTER_MS);
       d += `${i ? "L" : "M"}${xa},${py(r.inkoop)}L${xb},${py(r.inkoop)}`;
@@ -234,9 +324,9 @@ class HyxiPlannerCard extends HTMLElement {
     tick(wy(wMax * 1000), String(wMax));
     tick(wy(0), "0");
     const mid = (r) => x(r.t + QUARTER_MS / 2);
-    let pv = `M${x(t0)},${wy(0)}`;
+    let pv = `M${x(planStart)},${wy(0)}`;
     rows.forEach((r) => (pv += `L${mid(r)},${wy(r.zon_w)}`));
-    pv += `L${x(t1)},${wy(0)}Z`;
+    pv += `L${x(planEnd)},${wy(0)}Z`;
     svg.push(
       `<path d="${pv}" fill="${COLORS.pv}" fill-opacity="0.22" stroke="${COLORS.pv}" stroke-width="1.5"/>`
     );
@@ -251,7 +341,7 @@ class HyxiPlannerCard extends HTMLElement {
     svg.push(
       `<line x1="${pad.l}" x2="${pad.l + innerW}" y1="${sy(50)}" y2="${sy(50)}" class="grid"/>`
     );
-    let s = `M${x(t0)},${sy(rows[0].soc_start ?? rows[0].soc)}`;
+    let s = `M${x(planStart)},${sy(rows[0].soc_start ?? rows[0].soc)}`;
     rows.forEach((r) => (s += `L${x(r.t + QUARTER_MS)},${sy(r.soc)}`));
     svg.push(`<path d="${s}" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`);
 
@@ -266,15 +356,25 @@ class HyxiPlannerCard extends HTMLElement {
       if (h % step) continue;
       const xi = x(t);
       const midnight = h === 0;
-      for (const p of [price, power, soc]) {
+      if (midnight) {
+        // Dagwissel: doorlopende lijn over de hele hoogte, met de nieuwe datum.
         svg.push(
-          `<line x1="${xi}" x2="${xi}" y1="${p.y}" y2="${p.y + p.h}" class="${midnight ? "day" : "grid"}"/>`
+          `<line x1="${xi}" x2="${xi}" y1="${lane.y - 2}" y2="${soc.y + soc.h}" class="day"/>`,
+          `<text x="${Math.min(xi, pad.l + innerW)}" y="${axisY}" class="tick strong" text-anchor="${
+            xi > pad.l + innerW - 40 ? "end" : "middle"
+          }">${DAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}</text>`
         );
+        continue;
       }
+      for (const p of [price, power, soc]) {
+        svg.push(`<line x1="${xi}" x2="${xi}" y1="${p.y}" y2="${p.y + p.h}" class="grid"/>`);
+      }
+      // Geen uurlabel vlak naast het datumlabel.
+      const toMidnight = Math.abs(x(t) - x(new Date(dt).setHours(24, 0, 0, 0)));
+      const fromMidnight = Math.abs(x(t) - x(new Date(dt).setHours(0, 0, 0, 0)));
+      if (Math.min(toMidnight, fromMidnight) < 60) continue;
       svg.push(
-        `<text x="${xi}" y="${axisY}" class="tick ${midnight ? "strong" : ""}" text-anchor="middle">${
-          midnight ? `${DAYS[dt.getDay()]} ${dt.getDate()}` : `${two(h)}:00`
-        }</text>`
+        `<text x="${xi}" y="${axisY}" class="tick" text-anchor="middle">${two(h)}:00</text>`
       );
     }
 
@@ -303,18 +403,30 @@ class HyxiPlannerCard extends HTMLElement {
       .map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`)
       .join("");
 
+    const costs = this._costValues();
+    const costHtml = costs.length
+      ? `<div class="costs">${costs
+          .map(
+            (c) => `<div><span>${c.label}</span><b>${
+              c.value === null ? "–" : `€ ${fmt(c.value, 2)}`
+            }</b></div>`
+          )
+          .join("")}</div>`
+      : "";
+
     this.shadowRoot.innerHTML = `${STYLE}<ha-card>${title}
       <div class="wrap">
         <svg width="${width - 32}" height="${height}" viewBox="0 0 ${width - 32} ${height}">${svg.join("")}</svg>
         <div id="tip" class="tip" hidden></div>
       </div>
       <div class="legend">${legend}</div>
+      ${costHtml}
     </ha-card>`;
 
-    this._bindHover(rows, x, t0, t1, pad, innerW);
+    this._bindHover(rows, priceRows, planStart, planEnd, x, t0, t1, pad, innerW);
   }
 
-  _bindHover(rows, x, t0, t1, pad, innerW) {
+  _bindHover(rows, priceRows, planStart, planEnd, x, t0, t1, pad, innerW) {
     const root = this.shadowRoot;
     const hit = root.getElementById("hit");
     const cursor = root.getElementById("cursor");
@@ -323,7 +435,27 @@ class HyxiPlannerCard extends HTMLElement {
       const rect = hit.getBoundingClientRect();
       const px = ev.clientX - rect.left;
       const t = t0 + (px / rect.width) * (t1 - t0);
-      const i = Math.min(rows.length - 1, Math.max(0, Math.floor((t - t0) / QUARTER_MS)));
+      const place = (xi) => {
+        tip.hidden = false;
+        const left = Math.min(Math.max(xi + 12, 0), pad.l + innerW - 210);
+        tip.style.left = `${xi > pad.l + innerW - 220 ? xi - 222 : left}px`;
+      };
+      if (t < planStart || t >= planEnd) {
+        // Buiten het plan: alleen de prijs, als die bekend is.
+        const slot = planStart + Math.floor((t - planStart) / QUARTER_MS) * QUARTER_MS;
+        const p = priceRows.find((q) => q.t === slot);
+        const xi = x(slot + QUARTER_MS / 2);
+        cursor.setAttribute("x1", xi);
+        cursor.setAttribute("x2", xi);
+        cursor.setAttribute("visibility", "visible");
+        tip.innerHTML = `
+          <b>${hhmm(new Date(slot))}–${hhmm(new Date(slot + QUARTER_MS))}</b>
+          <div>Geen plan</div>
+          ${p ? `<div>Inkoop € ${fmt(p.inkoop, 3)}</div>` : "<div>Prijs nog niet bekend</div>"}`;
+        place(xi);
+        return;
+      }
+      const i = Math.min(rows.length - 1, Math.max(0, Math.floor((t - planStart) / QUARTER_MS)));
       const r = rows[i];
       const xi = x(r.t + QUARTER_MS / 2);
       cursor.setAttribute("x1", xi);
@@ -340,9 +472,7 @@ class HyxiPlannerCard extends HTMLElement {
         <div>Inkoop € ${fmt(r.inkoop, 3)} · terug € ${fmt(r.teruglevering, 3)}</div>
         <div>Zon ${fmt(r.zon_w / 1000)} kW · verbruik ${fmt(r.verbruik_w / 1000)} kW</div>
         <div>Net ${fmt(r.net_w / 1000)} kW · SOC ${fmt(r.soc, 0)}%</div>`;
-      tip.hidden = false;
-      const left = Math.min(Math.max(xi + 12, 0), pad.l + innerW - 210);
-      tip.style.left = `${xi > pad.l + innerW - 220 ? xi - 222 : left}px`;
+      place(xi);
     };
     const leave = () => {
       cursor.setAttribute("visibility", "hidden");
@@ -362,7 +492,13 @@ const STYLE = `<style>
   .lane.on { fill: #fff; }
   .base { stroke: var(--divider-color, #ddd); stroke-width: 1; }
   .grid { stroke: var(--divider-color, #ddd); stroke-width: 1; stroke-opacity: .45; }
-  .day { stroke: var(--secondary-text-color, #888); stroke-width: 1; stroke-opacity: .5; }
+  .day { stroke: var(--primary-text-color); stroke-width: 1.5; stroke-opacity: .55; }
+  .lane.muted { fill: var(--secondary-text-color, #888); font-weight: 400; }
+  .costs { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px;
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color, #ddd); }
+  .costs div { display: flex; flex-direction: column; gap: 2px; }
+  .costs span { font-size: 11px; color: var(--secondary-text-color, #888); }
+  .costs b { font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
   .zero { stroke: var(--secondary-text-color, #888); stroke-dasharray: 2 3; }
   .now { stroke: var(--primary-color, #03a9f4); stroke-width: 1.5; stroke-dasharray: 3 3; }
   .cursor { stroke: var(--primary-text-color); stroke-opacity: .35; }

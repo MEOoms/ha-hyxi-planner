@@ -662,3 +662,33 @@ async def test_prefixed_entity_ids_are_fixed(hass: HomeAssistant, hyxi) -> None:
     assert registry.async_get("sensor.huis_ooms_hyxi_energieplanner_plan") is None
     assert registry.async_get("sensor.mijn_status") is not None
     assert hass.states.get("sensor.hyxi_energieplanner_plan") is not None
+
+
+async def test_card_gets_prices_beyond_horizon(hass: HomeAssistant, hyxi) -> None:
+    """De kaart krijgt alle bekende prijzen (ook voorbij de horizon) en het horizon-einde."""
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "horizon_hours": 4, "supplier_markup": 0.1}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    runtime.notify()
+    await hass.async_block_till_done()
+    attrs = hass.states.get("sensor.hyxi_energieplanner_plan").attributes
+    rows = attrs["kwartieren"]
+    curve = attrs["prijzen"]
+    assert len(rows) == 16  # 4 uur
+    # Het fixture heeft 24 uur aan prijzen vanaf het hele uur.
+    assert len(curve) > len(rows)
+    # Eventuele prijzen van eerder vandaag staan vóór het plan.
+    offset = next(i for i, p in enumerate(curve) if p["start"] == rows[0]["start"])
+    assert curve[offset : offset + len(rows)] == [
+        {"start": r["start"], "inkoop": r["inkoop"]} for r in rows
+    ]
+    # Opslag zit ook in de doorgetrokken prijzen.
+    assert curve[-1]["inkoop"] == pytest.approx(0.50)
+    horizon_end = dt_util.parse_datetime(attrs["horizon_einde"])
+    first = dt_util.parse_datetime(rows[0]["start"])
+    assert horizon_end - first == timedelta(hours=4)

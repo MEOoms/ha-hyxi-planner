@@ -104,7 +104,7 @@ class ActionSensor(PlannerEntity, SensorEntity):
 class PlanSensor(PlannerEntity, SensorEntity):
     """Het hele plan, per kwartier, als attribuut (voor het dashboard)."""
 
-    _unrecorded_attributes = frozenset({"kwartieren"})
+    _unrecorded_attributes = frozenset({"kwartieren", "prijzen"})
 
     def __init__(self, runtime: PlannerRuntime) -> None:
         super().__init__(runtime, "plan")
@@ -115,10 +115,27 @@ class PlanSensor(PlannerEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        plan = self.runtime.plan
+        runtime = self.runtime
+        extra: dict[str, Any] = {
+            # Alle bekende inkoopprijzen vanaf nu, ook voorbij de planhorizon.
+            "prijzen": [
+                {
+                    "start": dt_util.as_local(start).isoformat(timespec="minutes"),
+                    "inkoop": round(buy, 4),
+                }
+                for start, buy in runtime.price_curve
+            ],
+            "horizon_einde": (
+                dt_util.as_local(runtime.horizon_end).isoformat(timespec="minutes")
+                if runtime.horizon_end
+                else None
+            ),
+        }
+        plan = runtime.plan
         if plan is None:
-            return {"kwartieren": []}
+            return {"kwartieren": [], **extra}
         return {
+            **extra,
             "kwartieren": [
                 {
                     "start": dt_util.as_local(s.start).isoformat(timespec="minutes"),
