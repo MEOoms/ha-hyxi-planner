@@ -763,7 +763,7 @@ async def test_forecast_not_used_when_conversion_does_not_fit(hass: HomeAssistan
     runtime = entry.runtime_data
     await runtime.async_replan()
     assert len(runtime.plan.steps) <= 16
-    assert runtime.forecast_info.startswith("Niet gebruikt")
+    assert runtime.forecast_info.startswith("Afnameprijs: niet aangevuld")
     assert not runtime.estimated_slots
 
 
@@ -788,3 +788,49 @@ async def test_no_reminder_on_normal_day(hass: HomeAssistant, hyxi, freezer) -> 
     await _run_wizard(hass, device.id)
     notes = pn._async_get_or_create_notifications(hass)
     assert not [k for k in notes if k.startswith("hyxi_planner_jaarwissel_")]
+
+
+async def test_forecast_also_fills_export_prices(hass: HomeAssistant, hyxi) -> None:
+    """Terugleversensor met alleen bekende prijzen: de voorspelling vult hem aan,
+    zodat het plan niet stopt bij de laatste bekende terugleverprijs."""
+    device, _calls = hyxi
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    market = lambda k: 0.05 + 0.01 * (k % 9)
+    export = "sensor.marktprijs_frank"
+    # Afname: Prijsreeks-achtig met voorspelling; teruglevering: alleen 4 uur bekend.
+    hass.states.async_set(
+        PRICE, "0.1",
+        {"raw_today": _series(start, 4, market), "raw_forecast": _series(start, 10, market)[16:], "unit_of_measurement": "EUR/kWh"},
+    )
+    hass.states.async_set(export, "0.1", {"raw_today": _series(start, 4, market), "unit_of_measurement": "EUR/kWh"})
+    hass.states.async_set(
+        FORECAST, "0.1",
+        {"raw_today": _series(start, 4, market), "raw_forecast": _series(start, 10, market)[16:], "unit_of_measurement": "EUR/kWh"},
+    )
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "export_price_sensor": export, "forecast_price_sensor": FORECAST,
+                 "export_markup": 0.01815, "horizon_hours": 8},
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    steps = runtime.plan.steps
+    assert len(steps) == 32
+    s20 = next(s for s in steps if s.start == start + timedelta(minutes=15 * 20))
+    assert s20.sell == pytest.approx(market(20) + 0.01815)
+    assert "Terugleverprijs = 1.0000" in runtime.forecast_info
+
+
+async def test_plan_stop_by_export_is_reported(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    export = "sensor.terug_kort"
+    hass.states.async_set(export, "0.1", {"raw_today": _series(start, 2, lambda k: 0.1), "unit_of_measurement": "EUR/kWh"})
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "export_price_sensor": export})
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    assert "daarna geen terugleverprijs" in runtime.forecast_info

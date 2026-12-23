@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.5.9, test)
+# HYXI Energieplanner (versie 0.5.10, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -247,9 +247,16 @@ heeft ook `raw_forecast`, tot een paar dagen vooruit).
 - Alleen kwartieren zonder afnameprijs worden aangevuld; bekende prijzen gaan altijd voor.
 - De omrekening is zo goed als je afnamesensor zelf. Gebruik daarom bij voorkeur
   de echte prijs van je leverancier (bij Frank: *Huidige elektriciteitsprijs (All-in)*).
-- De terugleverprijs heeft dit niet nodig: een terugleversensor met `raw_forecast`
-  (zoals de Prijsreeks) wordt al gelezen, en zonder terugleversensor volgt de
-  terugleverprijs de afnamebron, inclusief de aangevulde kwartieren.
+- Hetzelfde geldt voor de **terugleverprijs**: heeft je terugleversensor voor een
+  kwartier geen prijs, dan vult de planner die op dezelfde manier aan (de
+  omrekening voor teruglevering wordt apart afgeleid). Zonder aanvulling plant de
+  planner niet verder dan de laatste bekende terugleverprijs. Zonder
+  terugleversensor volgt de terugleverprijs de afnamebron.
+- Stopt het plan eerder dan de horizon omdat een terugleverprijs ontbreekt, dan
+  staat dat ook in Status → `prijsvoorspelling`.
+- Tip: kies bij **Prijsvoorspelling** altijd de Prijsreeks als je die hebt, ook als
+  je afname- of terugleversensor zelf al een voorspelling heeft. Dan kunnen beide
+  richtingen worden aangevuld.
 - Voorspelde prijzen zijn op de tijdlijn gestreept.
 
 ## Zonnepanelen afknijpen

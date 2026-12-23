@@ -460,6 +460,9 @@ class PlannerRuntime:
                 export_points, export_unit = await self._async_sensor_points(
                     export_entity, PRICE_UNIT_AUTO
                 )
+                export_points = await self._async_fill_with_forecast(
+                    export_points, export_unit, now, "Terugleverprijs"
+                )
                 if hourly:
                     export_points = prices.to_hourly(export_points)
                 if not export_points:
@@ -476,6 +479,11 @@ class PlannerRuntime:
                     raw_export = prices.price_for_slot(export_points, start)
                     if raw_export is None:
                         # Planner rekent niet verder dan de terugleverprijzen.
+                        self._add_forecast_info(
+                            "Plan stopt om "
+                            f"{dt_util.as_local(start).strftime('%d-%m %H:%M')}: "
+                            "daarna geen terugleverprijs"
+                        )
                         starts = starts[: starts.index(start)]
                         break
                     eur_export = prices.to_eur_per_kwh(raw_export, export_unit)
@@ -570,17 +578,26 @@ class PlannerRuntime:
             ),
         )
 
+    def _add_forecast_info(self, text: str) -> None:
+        self.forecast_info = f"{self.forecast_info}. {text}" if self.forecast_info else text
+
     async def _async_fill_with_forecast(
-        self, points: list[prices.PricePoint], unit: str, now: datetime
+        self,
+        points: list[prices.PricePoint],
+        unit: str,
+        now: datetime,
+        label: str = "Afnameprijs",
     ) -> list[prices.PricePoint]:
-        """Vul kwartieren zonder afnameprijs binnen de horizon aan met de
-        omgerekende marktprijs van de voorspellingssensor (als die is gekozen)."""
+        """Vul kwartieren zonder prijs aan met de omgerekende marktprijs van de
+        voorspellingssensor (als die is gekozen). Voor afname en teruglevering."""
         entity = self.opt(CONF_FORECAST_PRICE_SENSOR)
-        if not entity:
+        if not entity or not points:
             return points
         market, _unit = await self._async_sensor_points(entity, PRICE_UNIT_AUTO)
         if not market:
-            self.forecast_info = "Niet gebruikt: geen prijzen in de voorspellingssensor"
+            self._add_forecast_info(
+                f"{label}: niet aangevuld, geen prijzen in de voorspellingssensor"
+            )
             return points
         conv, reason = prices.derive_conversion(
             [p for p in points if not p.estimated],
@@ -588,7 +605,7 @@ class PlannerRuntime:
             unit,
         )
         if conv is None:
-            self.forecast_info = f"Niet gebruikt: {reason}"
+            self._add_forecast_info(f"{label}: niet aangevuld, {reason}")
             return points
         start = now.replace(
             minute=now.minute - now.minute % SLOT_MINUTES, second=0, microsecond=0
@@ -600,8 +617,8 @@ class PlannerRuntime:
         )
         filled = prices.fill_with_forecast(points, market, conv, start, end)
         added = len(filled) - len(points)
-        self.forecast_info = (
-            f"Afnameprijs = {conv.factor:.4f} × marktprijs + {conv.offset:.4f} "
+        self._add_forecast_info(
+            f"{label} = {conv.factor:.4f} × marktprijs + {conv.offset:.4f} "
             f"(afgeleid uit {conv.pairs} kwartieren van {conv.day}, grootste afwijking "
             f"{prices.to_eur_per_kwh(conv.max_residual, unit) * 100:.3f} ct/kWh); "
             f"{added} kwartieren aangevuld"
