@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import PlannerConfigEntry
-from .const import STATUSES
+from .const import CONF_SOC_SENSOR, STATUSES
 from .entity import PlannerEntity
 from .planner import ACTION_CHARGE_GRID
 from .runtime import PlannerRuntime
@@ -127,6 +127,8 @@ class PlanSensor(PlannerEntity, SensorEntity):
                 }
                 for start, buy, pv, load in runtime.timeline
             ],
+            # Voor de kaart: gemeten laadtoestand van vandaag uit de geschiedenis.
+            "soc_sensor": runtime.opt(CONF_SOC_SENSOR),
             "horizon_einde": (
                 dt_util.as_local(runtime.horizon_end).isoformat(timespec="minutes")
                 if runtime.horizon_end

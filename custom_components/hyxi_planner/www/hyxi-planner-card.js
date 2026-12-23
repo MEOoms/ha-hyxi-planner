@@ -162,6 +162,44 @@ class HyxiPlannerCard extends HTMLElement {
       this._key = key;
       this._render();
     }
+    this._maybeLoadSocHistory();
+  }
+
+  // Gemeten laadtoestand van 00:00 vandaag tot nu, uit de recorder.
+  // Hoogstens eens per 5 minuten opgehaald.
+  async _maybeLoadSocHistory() {
+    const state = this._planState();
+    const entity = state && state.attributes.soc_sensor;
+    if (!entity || !this._hass.callWS || this._socLoading) return;
+    const nowMs = Date.now();
+    if (this._socEntity === entity && nowMs - (this._socLoadedAt || 0) < 300000) return;
+    this._socLoading = true;
+    try {
+      const start = new Date(nowMs);
+      start.setHours(0, 0, 0, 0);
+      const res = await this._hass.callWS({
+        type: "history/history_during_period",
+        start_time: start.toISOString(),
+        end_time: new Date(nowMs).toISOString(),
+        entity_ids: [entity],
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      this._socHistory = ((res && res[entity]) || [])
+        .map((p) => ({ t: (p.lu ?? p.lc) * 1000, v: Number(p.s) }))
+        .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
+      this._socEntity = entity;
+      this._socLoadedAt = nowMs;
+      this._render();
+    } catch (err) {
+      // Geen geschiedenis (bijv. geen recorder): dan alleen het plan tonen.
+      this._socHistory = [];
+      this._socEntity = entity;
+      this._socLoadedAt = nowMs;
+    } finally {
+      this._socLoading = false;
+    }
   }
 
   getCardSize() {
@@ -348,9 +386,22 @@ class HyxiPlannerCard extends HTMLElement {
     svg.push(
       `<line x1="${pad.l}" x2="${pad.l + innerW}" y1="${sy(50)}" y2="${sy(50)}" class="grid"/>`
     );
+    // Gemeten (vandaag tot nu): trap, want de sensor springt per meting.
+    const hist = (this._socHistory || []).filter((p) => p.t < Date.now());
+    if (hist.length) {
+      const nowX = x(Math.min(Date.now(), t1));
+      let h = "";
+      hist.forEach((p, i) => {
+        const xa = x(Math.max(p.t, t0));
+        const xb = i + 1 < hist.length ? x(Math.max(hist[i + 1].t, t0)) : nowX;
+        h += `${i ? "L" : "M"}${xa},${sy(p.v)}L${xb},${sy(p.v)}`;
+      });
+      svg.push(`<path d="${h}" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`);
+    }
+    // Gepland: gestreept.
     let s = `M${x(planStart)},${sy(rows[0].soc_start ?? rows[0].soc)}`;
     rows.forEach((r) => (s += `L${x(r.t + QUARTER_MS)},${sy(r.soc)}`));
-    svg.push(`<path d="${s}" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`);
+    svg.push(`<path d="${s}" fill="none" stroke="${COLORS.soc}" stroke-width="2" stroke-dasharray="5 3"/>`);
 
     // Tijdas
     const span = (t1 - t0) / 3600000;
@@ -416,7 +467,8 @@ class HyxiPlannerCard extends HTMLElement {
       ["Inkoopprijs", sample(`<path d="M1,10H10V4H20V8H29" fill="none" stroke="${COLORS.price}" stroke-width="2"/>`)],
       ["Zon (prognose)", sample(`<path d="M1,13L8,5L15,2L22,5L29,13Z" fill="${COLORS.pv}" fill-opacity="0.22" stroke="${COLORS.pv}" stroke-width="1.5"/>`)],
       ["Verbruik (verwacht)", sample(`<path d="M1,8L8,6L15,9L22,7L29,8" fill="none" stroke="${COLORS.load}" stroke-width="1.8"/>`)],
-      ["Laadtoestand (gepland)", sample(`<path d="M1,12L12,3L29,6" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`)],
+      ["Laadtoestand (gemeten)", sample(`<path d="M1,11H10V6H20V8H29" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`)],
+      ["Laadtoestand (gepland)", sample(`<path d="M1,12L12,3L29,6" fill="none" stroke="${COLORS.soc}" stroke-width="2" stroke-dasharray="5 3"/>`)],
       ["Nu", sample(`<line x1="15" x2="15" y1="0" y2="14" class="now"/>`)],
       ["Dagwissel 00:00", sample(`<line x1="15" x2="15" y1="0" y2="14" class="day"/>`)],
     ]
@@ -461,6 +513,12 @@ class HyxiPlannerCard extends HTMLElement {
         const left = Math.min(Math.max(xi + 12, 0), pad.l + innerW - 210);
         tip.style.left = `${xi > pad.l + innerW - 220 ? xi - 222 : left}px`;
       };
+      const measured = (until) => {
+        const hist = (this._socHistory || []).filter((q) => q.t <= until);
+        return hist.length && until <= Date.now() + QUARTER_MS
+          ? `<div>SOC gemeten ${fmt(hist[hist.length - 1].v, 0)}%</div>`
+          : "";
+      };
       if (t < planStart || t >= planEnd) {
         // Buiten het plan: alleen de prijs, als die bekend is.
         const slot = planStart + Math.floor((t - planStart) / QUARTER_MS) * QUARTER_MS;
@@ -473,7 +531,8 @@ class HyxiPlannerCard extends HTMLElement {
           <b>${hhmm(new Date(slot))}–${hhmm(new Date(slot + QUARTER_MS))}</b>
           <div>Geen plan</div>
           ${p && Number.isFinite(p.inkoop) ? `<div>Inkoop € ${fmt(p.inkoop, 3)}</div>` : "<div>Prijs nog niet bekend</div>"}
-          ${p ? `<div>Zon ${fmt(p.zon_w / 1000)} kW · verbruik ${fmt(p.verbruik_w / 1000)} kW</div>` : ""}`;
+          ${p ? `<div>Zon ${fmt(p.zon_w / 1000)} kW · verbruik ${fmt(p.verbruik_w / 1000)} kW</div>` : ""}
+          ${measured(slot + QUARTER_MS)}`;
         place(xi);
         return;
       }
