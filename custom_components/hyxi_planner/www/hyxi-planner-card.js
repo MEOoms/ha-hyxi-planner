@@ -165,7 +165,7 @@ class HyxiPlannerCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 6;
+    return 10;
   }
 
   static getStubConfig() {
@@ -236,10 +236,10 @@ class HyxiPlannerCard extends HTMLElement {
     const x = (t) => pad.l + ((t - t0) / (t1 - t0)) * innerW;
 
     // Panelen: [y, hoogte]
-    const lane = { y: 4, h: 30 };
-    const price = { y: 64, h: 60 };
-    const power = { y: 156, h: 76 };
-    const soc = { y: 264, h: 48 };
+    const lane = { y: 4, h: 48 };
+    const price = { y: 82, h: 112 };
+    const power = { y: 226, h: 136 };
+    const soc = { y: 394, h: 90 };
     const axisY = soc.y + soc.h + 16;
     const height = axisY + 6;
 
