@@ -17,8 +17,8 @@
  */
 
 const ACTIONS = {
-  laden_uit_net: { label: "Laden", color: "#3b82f6" },
-  ontladen_naar_net: { label: "Ontladen", color: "#f97316" },
+  laden_uit_net: { label: "Laden", legend: "Laden uit net", color: "#3b82f6" },
+  ontladen_naar_net: { label: "Ontladen", legend: "Ontladen naar net", color: "#f97316" },
   vasthouden: { label: "Vasthouden", color: "#94a3b8" },
   eigen_verbruik: { label: "Eigen verbruik", color: "#22c55e" },
 };
@@ -399,15 +399,28 @@ class HyxiPlannerCard extends HTMLElement {
       `<rect id="hit" x="${pad.l}" y="0" width="${innerW}" height="${soc.y + soc.h}" fill="transparent"/>`
     );
 
-    const legend = [
-      ["Laden uit net", ACTIONS.laden_uit_net.color],
-      ["Ontladen naar net", ACTIONS.ontladen_naar_net.color],
-      ["Vasthouden", ACTIONS.vasthouden.color],
-      ["Eigen verbruik", ACTIONS.eigen_verbruik.color],
-      ["Zon (prognose)", COLORS.pv],
-      ["Verbruik (verwacht)", COLORS.load],
+    // Legenda planacties: blokken zoals in de balk, even hoog.
+    const actionLegend = [
+      ...Object.values(ACTIONS).map(
+        (a) => `<span class="chip" style="height:${lane.h}px;background:${a.color};${
+          a === ACTIONS.eigen_verbruik ? "opacity:.9;background:" + a.color + "38;" : ""
+        }"><b class="${a === ACTIONS.eigen_verbruik ? "" : "on"}">${a.legend || a.label}</b></span>`
+      ),
+      `<span class="chip hatch" style="height:${lane.h}px"><b>Geen plan</b></span>`,
+    ].join("");
+
+    // Legenda grafieklijnen: een stukje van de echte lijn.
+    const sample = (inner) =>
+      `<svg width="30" height="14" viewBox="0 0 30 14">${inner}</svg>`;
+    const lineLegend = [
+      ["Inkoopprijs", sample(`<path d="M1,10H10V4H20V8H29" fill="none" stroke="${COLORS.price}" stroke-width="2"/>`)],
+      ["Zon (prognose)", sample(`<path d="M1,13L8,5L15,2L22,5L29,13Z" fill="${COLORS.pv}" fill-opacity="0.22" stroke="${COLORS.pv}" stroke-width="1.5"/>`)],
+      ["Verbruik (verwacht)", sample(`<path d="M1,8L8,6L15,9L22,7L29,8" fill="none" stroke="${COLORS.load}" stroke-width="1.8"/>`)],
+      ["Laadtoestand (gepland)", sample(`<path d="M1,12L12,3L29,6" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`)],
+      ["Nu", sample(`<line x1="15" x2="15" y1="0" y2="14" class="now"/>`)],
+      ["Dagwissel 00:00", sample(`<line x1="15" x2="15" y1="0" y2="14" class="day"/>`)],
     ]
-      .map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`)
+      .map(([n, svg]) => `<span>${svg}${n}</span>`)
       .join("");
 
     const costs = this._costValues();
@@ -422,11 +435,12 @@ class HyxiPlannerCard extends HTMLElement {
       : "";
 
     this.shadowRoot.innerHTML = `${STYLE}<ha-card>${title}
+      <div class="actions">${actionLegend}</div>
       <div class="wrap">
         <svg width="${width - 32}" height="${height}" viewBox="0 0 ${width - 32} ${height}">${svg.join("")}</svg>
         <div id="tip" class="tip" hidden></div>
       </div>
-      <div class="legend">${legend}</div>
+      <div class="legend">${lineLegend}</div>
       ${costHtml}
     </ha-card>`;
 
@@ -514,6 +528,16 @@ const STYLE = `<style>
   .ylab { font-size: 11px; font-weight: 500; fill: var(--primary-text-color); opacity: .8; }
   .unit { font-weight: 400; fill: var(--secondary-text-color); }
   .tick.strong { font-weight: 600; fill: var(--primary-text-color); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px 44px; }
+  .chip { display: inline-flex; align-items: center; padding: 0 12px; border-radius: 5px;
+    box-sizing: border-box; font-size: 12px; }
+  .chip b { font-weight: 500; color: var(--primary-text-color); }
+  .chip b.on { color: #fff; }
+  .chip.hatch { background: repeating-linear-gradient(45deg, rgba(136,136,136,.3) 0 1.5px,
+    rgba(136,136,136,.06) 1.5px 6px); }
+  .chip.hatch b { color: var(--secondary-text-color, #888); font-weight: 400; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend svg { overflow: visible; }
   .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; padding-left: 44px;
     font-size: 11px; color: var(--secondary-text-color); }
   .legend i, .tip i { display: inline-block; width: 10px; height: 3px; border-radius: 2px;
