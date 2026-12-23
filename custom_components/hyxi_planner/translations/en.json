@@ -61,7 +61,8 @@
           "export_energy_tax": "Teruglevering: energiebelasting (excl. btw)",
           "export_vat_pct": "Teruglevering: btw",
           "price_unit": "Eenheid van de afnamesensor",
-          "price_period": "Prijs per"
+          "price_period": "Prijs per",
+          "forecast_price_sensor": "Prijsvoorspelling: sensor met kale marktprijzen (optioneel)"
         },
         "data_description": {
           "price_sensor": "Sensor met de prijzen van vandaag en morgen als attribuut. Wordt voorgesteld uit het Energie-dashboard.",
@@ -73,7 +74,8 @@
           "export_energy_tax": "Per kWh. Wordt bij de terugleverprijs opgeteld (negatief = eraf). Meestal 0.",
           "export_vat_pct": "Percentage over terugleverprijs + opslag + belasting. Meestal 0.",
           "price_unit": "Automatisch herkent de eenheid uit de sensor. De eenheid van de terugleversensor wordt altijd automatisch herkend.",
-          "price_period": "Kies wat in je contract staat. 'Uur' = per heel uur het gemiddelde van de kwartierprijzen."
+          "price_period": "Kies wat in je contract staat. 'Uur' = per heel uur het gemiddelde van de kwartierprijzen.",
+          "forecast_price_sensor": "Vult kwartieren binnen de planhorizon aan waarvoor de afnamesensor nog geen prijs heeft, bijv. de Prijsreeks van Energy Price Forecast. De planner leidt de omrekening naar je afnameprijs (factor × marktprijs + toeslag) zelf af uit de kwartieren waarin beide prijzen bekend zijn (meest recente dag). Wijkt een bekend kwartier meer dan 0,5 ct/kWh af, dan wordt de voorspelling niet gebruikt; Status laat zien waarom. De terugleverprijs heeft dit niet nodig: een terugleversensor met voorspelling (raw_forecast) wordt al gelezen, en zonder terugleversensor volgt de terugleverprijs de afnamebron. Voorspelde prijzen zijn gestreept op de tijdlijn."
         }
       },
       "solar": {
@@ -172,7 +174,8 @@
           "export_energy_tax": "Teruglevering: energiebelasting (excl. btw)",
           "export_vat_pct": "Teruglevering: btw",
           "price_unit": "Eenheid van de afnamesensor",
-          "price_period": "Prijs per"
+          "price_period": "Prijs per",
+          "forecast_price_sensor": "Prijsvoorspelling: sensor met kale marktprijzen (optioneel)"
         },
         "data_description": {
           "price_sensor": "Sensor met de prijzen van vandaag en morgen als attribuut. Wordt voorgesteld uit het Energie-dashboard.",
@@ -184,7 +187,8 @@
           "export_energy_tax": "Per kWh. Wordt bij de terugleverprijs opgeteld (negatief = eraf). Meestal 0.",
           "export_vat_pct": "Percentage over terugleverprijs + opslag + belasting. Meestal 0.",
           "price_unit": "Automatisch herkent de eenheid uit de sensor. De eenheid van de terugleversensor wordt altijd automatisch herkend.",
-          "price_period": "Kies wat in je contract staat. 'Uur' = per heel uur het gemiddelde van de kwartierprijzen."
+          "price_period": "Kies wat in je contract staat. 'Uur' = per heel uur het gemiddelde van de kwartierprijzen.",
+          "forecast_price_sensor": "Vult kwartieren binnen de planhorizon aan waarvoor de afnamesensor nog geen prijs heeft, bijv. de Prijsreeks van Energy Price Forecast. De planner leidt de omrekening naar je afnameprijs (factor × marktprijs + toeslag) zelf af uit de kwartieren waarin beide prijzen bekend zijn (meest recente dag). Wijkt een bekend kwartier meer dan 0,5 ct/kWh af, dan wordt de voorspelling niet gebruikt; Status laat zien waarom. De terugleverprijs heeft dit niet nodig: een terugleversensor met voorspelling (raw_forecast) wordt al gelezen, en zonder terugleversensor volgt de terugleverprijs de afnamebron. Voorspelde prijzen zijn gestreept op de tijdlijn."
         }
       },
       "advanced": {

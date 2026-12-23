@@ -351,14 +351,27 @@ class HyxiPlannerCard extends HTMLElement {
         `<line x1="${pad.l}" x2="${pad.l + innerW}" y1="${py(0)}" y2="${py(0)}" class="zero"/>`
       );
     }
-    let d = "";
+    // Bekende prijzen doorgetrokken, voorspelde gestreept.
+    const paths = { known: "", est: "" };
     priceRows.forEach((r, i) => {
       const xa = x(r.t);
       const xb = x(r.t + QUARTER_MS);
-      const joined = i && priceRows[i - 1].t + QUARTER_MS === r.t;
-      d += `${joined ? "L" : "M"}${xa},${py(r.inkoop)}L${xb},${py(r.inkoop)}`;
+      const prev = i ? priceRows[i - 1] : null;
+      const key = r.voorspeld ? "est" : "known";
+      const joined = prev && prev.t + QUARTER_MS === r.t && !!prev.voorspeld === !!r.voorspeld;
+      // Bij een wissel tussen bekend en voorspeld: vanaf de vorige prijs verder tekenen.
+      const from =
+        prev && prev.t + QUARTER_MS === r.t && !joined
+          ? `M${xa},${py(prev.inkoop)}L${xa},${py(r.inkoop)}`
+          : `M${xa},${py(r.inkoop)}`;
+      paths[key] += `${joined ? `L${xa},${py(r.inkoop)}` : from}L${xb},${py(r.inkoop)}`;
     });
-    svg.push(`<path d="${d}" fill="none" stroke="${COLORS.price}" stroke-width="1.8"/>`);
+    if (paths.known)
+      svg.push(`<path d="${paths.known}" fill="none" stroke="${COLORS.price}" stroke-width="1.8"/>`);
+    if (paths.est)
+      svg.push(
+        `<path d="${paths.est}" fill="none" stroke="${COLORS.price}" stroke-width="1.8" stroke-dasharray="4 3"/>`
+      );
 
     // Zon en verbruik
     const kw = pvRows.flatMap((r) => [r.zon_w, r.verbruik_w]);
@@ -467,6 +480,7 @@ class HyxiPlannerCard extends HTMLElement {
       `<svg width="30" height="14" viewBox="0 0 30 14">${inner}</svg>`;
     const lineLegend = [
       ["Inkoopprijs", sample(`<path d="M1,10H10V4H20V8H29" fill="none" stroke="${COLORS.price}" stroke-width="2"/>`)],
+      ["Inkoopprijs (voorspeld)", sample(`<path d="M1,10H10V4H20V8H29" fill="none" stroke="${COLORS.price}" stroke-width="2" stroke-dasharray="4 3"/>`)],
       ["Zon (prognose)", sample(`<path d="M1,13L8,5L15,2L22,5L29,13Z" fill="${COLORS.pv}" fill-opacity="0.22" stroke="${COLORS.pv}" stroke-width="1.5"/>`)],
       ["Verbruik (verwacht)", sample(`<path d="M1,8L8,6L15,9L22,7L29,8" fill="none" stroke="${COLORS.load}" stroke-width="1.8"/>`)],
       ["Laadtoestand (gemeten)", sample(`<path d="M1,11H10V6H20V8H29" fill="none" stroke="${COLORS.soc}" stroke-width="2"/>`)],
@@ -532,7 +546,7 @@ class HyxiPlannerCard extends HTMLElement {
         tip.innerHTML = `
           <b>${hhmm(new Date(slot))}–${hhmm(new Date(slot + QUARTER_MS))}</b>
           <div>Geen plan</div>
-          ${p && Number.isFinite(p.inkoop) ? `<div>Inkoop € ${fmt(p.inkoop, 3)}</div>` : "<div>Prijs nog niet bekend</div>"}
+          ${p && Number.isFinite(p.inkoop) ? `<div>Inkoop € ${fmt(p.inkoop, 3)}${p.voorspeld ? " (voorspeld)" : ""}</div>` : "<div>Prijs nog niet bekend</div>"}
           ${p ? `<div>Zon ${fmt(p.zon_w / 1000)} kW · verbruik ${fmt(p.verbruik_w / 1000)} kW</div>` : ""}
           ${measured(slot + QUARTER_MS)}`;
         place(xi);
@@ -552,7 +566,7 @@ class HyxiPlannerCard extends HTMLElement {
       tip.innerHTML = `
         <b>${hhmm(new Date(r.t))}–${hhmm(new Date(r.t + QUARTER_MS))}</b>
         <div><i style="background:${a.color}"></i>${a.label} · ${bat}</div>
-        <div>Inkoop € ${fmt(r.inkoop, 3)} · terug € ${fmt(r.teruglevering, 3)}</div>
+        <div>Inkoop € ${fmt(r.inkoop, 3)} · terug € ${fmt(r.teruglevering, 3)}${r.voorspeld ? " (voorspeld)" : ""}</div>
         <div>Zon ${fmt(r.zon_w / 1000)} kW · verbruik ${fmt(r.verbruik_w / 1000)} kW</div>
         <div>Net ${fmt(r.net_w / 1000)} kW · SOC ${fmt(r.soc, 0)}%</div>`;
       place(xi);

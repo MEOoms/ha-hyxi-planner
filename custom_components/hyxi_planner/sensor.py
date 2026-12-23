@@ -71,6 +71,7 @@ class StatusSensor(PlannerEntity, SensorEntity):
             "uitleg": rt.status_detail,
             "plan_fout": rt.plan_error,
             "prijs_waarschuwing": rt.price_warning,
+            "prijsvoorspelling": rt.forecast_info,
             "laatste_fout": rt.last_error,
             "plan_gemaakt": rt.plan.created.isoformat() if rt.plan else None,
         }
@@ -122,6 +123,7 @@ class PlanSensor(PlannerEntity, SensorEntity):
                 {
                     "start": dt_util.as_local(start).isoformat(timespec="minutes"),
                     "inkoop": None if buy is None else round(buy, 4),
+                    "voorspeld": start in runtime.estimated_slots,
                     "zon_w": round(pv),
                     "verbruik_w": round(load),
                 }
@@ -149,6 +151,7 @@ class PlanSensor(PlannerEntity, SensorEntity):
                     "soc_start": round(s.soc_start_pct, 1),
                     "soc": round(s.soc_end_pct, 1),
                     "inkoop": round(s.buy, 4),
+                    "voorspeld": s.start in self.runtime.estimated_slots,
                     "teruglevering": round(s.sell, 4),
                     "verbruik_w": round(s.load_w),
                     "zon_w": round(s.pv_w),

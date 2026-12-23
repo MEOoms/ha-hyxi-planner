@@ -34,6 +34,7 @@ from .const import (
     CONF_EXPORT_ENERGY_TAX,
     CONF_EXPORT_MARKUP,
     CONF_EXPORT_PRICE_SENSOR,
+    CONF_FORECAST_PRICE_SENSOR,
     CONF_EXPORT_VAT,
     CONF_FALLBACK_LOAD_W,
     CONF_MIN_LOAD_W,
@@ -92,6 +93,7 @@ _OPTIONAL_ENTITY_KEYS = (
     CONF_LOAD_POWER,
     CONF_PV_FORECAST_ENTRIES,
     CONF_EXPORT_PRICE_SENSOR,
+    CONF_FORECAST_PRICE_SENSOR,
     CONF_PV_LIMIT_ENTITY,
     CONF_PV_POWER,
     CONF_BATTERY_POWER,
@@ -214,6 +216,10 @@ def prices_schema() -> vol.Schema:
             vol.Optional(CONF_EXPORT_MARKUP): _num(-1, 1, "any", "€/kWh"),
             vol.Optional(CONF_EXPORT_ENERGY_TAX): _num(-1, 1, "any", "€/kWh"),
             vol.Optional(CONF_EXPORT_VAT): _num(0, 50, 0.1, "%"),
+            # Voorspelling (kale marktprijs) om ontbrekende afnameprijzen aan te vullen
+            vol.Optional(CONF_FORECAST_PRICE_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor")
+            ),
             # Voor beide
             vol.Required(CONF_PRICE_UNIT): _select(
                 [PRICE_UNIT_AUTO, UNIT_EUR_KWH, UNIT_EUR_MWH, UNIT_CT_KWH], CONF_PRICE_UNIT

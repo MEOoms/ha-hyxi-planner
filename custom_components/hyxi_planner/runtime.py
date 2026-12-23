@@ -41,6 +41,7 @@ from .const import (
     CONF_EXPORT_MARKUP,
     CONF_EXPORT_VAT,
     CONF_EXPORT_PRICE_SENSOR,
+    CONF_FORECAST_PRICE_SENSOR,
     CONF_FALLBACK_LOAD_W,
     CONF_MIN_LOAD_W,
     CONF_GOAL,
@@ -187,6 +188,10 @@ class PlannerRuntime:
         self.plan: Plan | None = None
         self.plan_error: str | None = None
         self.price_warning: str | None = None
+        # Uitleg over de prijsvoorspelling (omrekening of waarom niet gebruikt).
+        self.forecast_info: str | None = None
+        # Kwartieren waarvan de afnameprijs voorspeld is.
+        self.estimated_slots: set[datetime] = set()
         # Alle bekende inkoopprijzen vanaf nu (ook voorbij de planhorizon) en het
         # einde van de planhorizon, voor de tijdlijnkaart.
         self.price_curve: list[tuple[datetime, float]] = []
@@ -268,7 +273,11 @@ class PlannerRuntime:
         )
         price_entities = [
             e
-            for e in (self.opt(CONF_PRICE_SENSOR), self.opt(CONF_EXPORT_PRICE_SENSOR))
+            for e in (
+                self.opt(CONF_PRICE_SENSOR),
+                self.opt(CONF_EXPORT_PRICE_SENSOR),
+                self.opt(CONF_FORECAST_PRICE_SENSOR),
+            )
             if e
         ]
         if price_entities:
@@ -326,6 +335,8 @@ class PlannerRuntime:
         self.price_curve = []
         self.horizon_end = None
         self.timeline = []
+        self.forecast_info = None
+        self.estimated_slots = set()
         try:
             plan = await self._async_build_plan()
             self.plan = plan
@@ -357,6 +368,7 @@ class PlannerRuntime:
             price_of = {s: (1.0, 0.0) for s in starts}
         else:
             points, unit = await self._async_price_points()
+            points = await self._async_fill_with_forecast(points, unit, now)
             hourly = self.opt(CONF_PRICE_PERIOD) == PRICE_PERIOD_HOUR
             if hourly:
                 points = prices.to_hourly(points)
@@ -383,6 +395,11 @@ class PlannerRuntime:
                 )
                 for start in past + all_starts[:MAX_CURVE_SLOTS]
             ]
+            self.estimated_slots = {
+                start
+                for start in past + all_starts[:MAX_CURVE_SLOTS]
+                if prices.point_for_slot(points, start).estimated
+            }
             starts = all_starts[:max_slots]
             export_points: list[prices.PricePoint] = []
             export_unit = prices.UNIT_EUR_KWH
@@ -502,6 +519,44 @@ class PlannerRuntime:
                 vat_pct=float(self.opt(CONF_EXPORT_VAT)),
             ),
         )
+
+    async def _async_fill_with_forecast(
+        self, points: list[prices.PricePoint], unit: str, now: datetime
+    ) -> list[prices.PricePoint]:
+        """Vul kwartieren zonder afnameprijs binnen de horizon aan met de
+        omgerekende marktprijs van de voorspellingssensor (als die is gekozen)."""
+        entity = self.opt(CONF_FORECAST_PRICE_SENSOR)
+        if not entity:
+            return points
+        market, _unit = await self._async_sensor_points(entity, PRICE_UNIT_AUTO)
+        if not market:
+            self.forecast_info = "Niet gebruikt: geen prijzen in de voorspellingssensor"
+            return points
+        conv, reason = prices.derive_conversion(
+            [p for p in points if not p.estimated],
+            [p for p in market if not p.estimated],
+            unit,
+        )
+        if conv is None:
+            self.forecast_info = f"Niet gebruikt: {reason}"
+            return points
+        start = now.replace(
+            minute=now.minute - now.minute % SLOT_MINUTES, second=0, microsecond=0
+        )
+        # Ook voorbij de horizon (voor de kaart); de planner kijkt niet verder dan de horizon.
+        end = min(
+            max(p.end for p in market),
+            start + timedelta(minutes=SLOT_MINUTES * MAX_CURVE_SLOTS),
+        )
+        filled = prices.fill_with_forecast(points, market, conv, start, end)
+        added = len(filled) - len(points)
+        self.forecast_info = (
+            f"Afnameprijs = {conv.factor:.4f} × marktprijs + {conv.offset:.4f} "
+            f"(afgeleid uit {conv.pairs} kwartieren van {conv.day}, grootste afwijking "
+            f"{prices.to_eur_per_kwh(conv.max_residual, unit) * 100:.3f} ct/kWh); "
+            f"{added} kwartieren aangevuld"
+        )
+        return filled
 
     async def _async_price_points(self) -> tuple[list[prices.PricePoint], str]:
         """Prijspunten van de afnamesensor en hun eenheid."""

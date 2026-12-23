@@ -682,7 +682,7 @@ async def test_card_gets_prices_beyond_horizon(hass: HomeAssistant, hyxi) -> Non
     assert len(rows) == 16  # 4 uur
     # Tijdlijn begint om 00:00 vandaag en loopt door tot het einde van de prijzen.
     assert dt_util.parse_datetime(timeline[0]["start"]) == dt_util.start_of_local_day()
-    assert set(timeline[0]) == {"start", "inkoop", "zon_w", "verbruik_w"}
+    assert set(timeline[0]) == {"start", "inkoop", "voorspeld", "zon_w", "verbruik_w"}
     offset = next(i for i, p in enumerate(timeline) if p["start"] == rows[0]["start"])
     for r, p in zip(rows, timeline[offset:]):
         assert p["start"] == r["start"]
@@ -696,3 +696,72 @@ async def test_card_gets_prices_beyond_horizon(hass: HomeAssistant, hyxi) -> Non
     horizon_end = dt_util.parse_datetime(attrs["horizon_einde"])
     first = dt_util.parse_datetime(rows[0]["start"])
     assert horizon_end - first == timedelta(hours=4)
+
+
+FORECAST = "sensor.prijsreeks"
+
+
+def _series(start, hours, fn):
+    return [
+        {
+            "start": (start + timedelta(minutes=15 * k)).isoformat(),
+            "end": (start + timedelta(minutes=15 * (k + 1))).isoformat(),
+            "value": fn(k),
+        }
+        for k in range(hours * 4)
+    ]
+
+
+async def test_forecast_sensor_fills_missing_import_prices(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    market = lambda k: 0.05 + 0.01 * (k % 9)
+    # Afname (all-in) maar 4 uur bekend; marktprijs 4 uur bekend + 6 uur voorspeld.
+    hass.states.async_set(
+        PRICE, "0.2",
+        {"raw_today": _series(start, 4, lambda k: 1.21 * market(k) + 0.169), "unit_of_measurement": "EUR/kWh"},
+    )
+    known = _series(start, 4, market)
+    fc = _series(start, 10, market)[16:]
+    hass.states.async_set(FORECAST, "0.1", {"raw_today": known, "raw_forecast": fc, "unit_of_measurement": "EUR/kWh"})
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "forecast_price_sensor": FORECAST, "horizon_hours": 8}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    steps = runtime.plan.steps
+    assert len(steps) == 32  # 8 uur: horizon, dankzij de voorspelling
+    est = [s for s in steps if s.start in runtime.estimated_slots]
+    assert est and min(s.start for s in est) == start + timedelta(hours=4)
+    k = 20  # kwartier 20 = voorspeld
+    s20 = next(s for s in steps if s.start == start + timedelta(minutes=15 * k))
+    assert s20.buy == pytest.approx(1.21 * market(k) + 0.169)
+    runtime.notify()
+    await hass.async_block_till_done()
+    status = hass.states.get("sensor.hyxi_energieplanner_status").attributes
+    assert "1.2100" in status["prijsvoorspelling"]
+    rows = hass.states.get("sensor.hyxi_energieplanner_plan").attributes["kwartieren"]
+    assert any(r["voorspeld"] for r in rows) and not rows[0]["voorspeld"]
+
+
+async def test_forecast_not_used_when_conversion_does_not_fit(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    market = lambda k: 0.05 + 0.01 * (k % 9)
+    hass.states.async_set(
+        PRICE, "0.2",
+        {"raw_today": _series(start, 4, lambda k: 0.30 if k % 2 else 0.20), "unit_of_measurement": "EUR/kWh"},
+    )
+    hass.states.async_set(FORECAST, "0.1", {"raw_today": _series(start, 10, market), "unit_of_measurement": "EUR/kWh"})
+    entry = await _run_wizard(hass, device.id)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "forecast_price_sensor": FORECAST, "horizon_hours": 8}
+    )
+    await hass.async_block_till_done()
+    runtime = entry.runtime_data
+    await runtime.async_replan()
+    assert len(runtime.plan.steps) <= 16
+    assert runtime.forecast_info.startswith("Niet gebruikt")
+    assert not runtime.estimated_slots

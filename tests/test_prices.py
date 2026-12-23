@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from homeassistant.util import dt as dt_util
 
 from custom_components.hyxi_planner import forecast, prices
 
@@ -169,3 +170,59 @@ def test_price_sanity_warning():
     assert price_sanity_warning([(0.30, 0.08), (0.25, 0.05)]) is None
     warning = price_sanity_warning([(0.30, 0.30), (0.25, 0.05), (0.20, 0.21)])
     assert warning is not None and "2 van de 3" in warning
+
+
+def _q(start, values, estimated=False):
+    from custom_components.hyxi_planner.prices import PricePoint
+    return [
+        PricePoint(start + timedelta(minutes=15 * i), start + timedelta(minutes=15 * (i + 1)), v, estimated)
+        for i, v in enumerate(values)
+    ]
+
+
+def test_derive_conversion_and_fill():
+    from custom_components.hyxi_planner import prices as P
+    start = dt_util.start_of_local_day() + timedelta(hours=1)
+    market = [0.05 + 0.01 * (i % 7) for i in range(16)]
+    retail = [1.21 * m + 0.169 for m in market]
+    conv, reason = P.derive_conversion(_q(start, retail), _q(start, market), P.UNIT_EUR_KWH)
+    assert conv is not None, reason
+    assert conv.factor == pytest.approx(1.21)
+    assert conv.offset == pytest.approx(0.169)
+    # Markt loopt 8 kwartieren verder dan de afnameprijs: die worden aangevuld.
+    market_long = _q(start, market + [0.10] * 8)
+    filled = P.fill_with_forecast(_q(start, retail), market_long, conv, start, start + timedelta(hours=6))
+    assert len(filled) == 24
+    assert all(not p.estimated for p in filled[:16])
+    assert all(p.estimated for p in filled[16:])
+    assert filled[-1].value == pytest.approx(1.21 * 0.10 + 0.169)
+
+
+def test_derive_conversion_refuses_poor_fit():
+    from custom_components.hyxi_planner import prices as P
+    start = dt_util.start_of_local_day() + timedelta(hours=1)
+    market = [0.05 + 0.01 * (i % 7) for i in range(16)]
+    retail = [1.21 * m + 0.169 + (0.02 if i == 3 else 0) for i, m in enumerate(market)]
+    conv, reason = P.derive_conversion(_q(start, retail), _q(start, market), P.UNIT_EUR_KWH)
+    assert conv is None and "afwijking" in reason
+
+
+def test_derive_conversion_uses_latest_day_only():
+    from custom_components.hyxi_planner import prices as P
+    day1 = dt_util.start_of_local_day() + timedelta(hours=1)
+    day2 = day1 + timedelta(days=1)
+    market = [0.05 + 0.01 * (i % 7) for i in range(16)]
+    old = [1.21 * m + 0.10 for m in market]  # oude energiebelasting
+    new = [1.21 * m + 0.169 for m in market]
+    conv, _ = P.derive_conversion(
+        _q(day1, old) + _q(day2, new), _q(day1, market) + _q(day2, market), P.UNIT_EUR_KWH
+    )
+    assert conv is not None and conv.offset == pytest.approx(0.169)
+
+
+def test_raw_forecast_points_are_estimated():
+    from custom_components.hyxi_planner import prices as P
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    item = lambda h, v: {"start": (start + timedelta(hours=h)).isoformat(), "end": (start + timedelta(hours=h + 1)).isoformat(), "value": v}
+    pts = P.points_from_attributes({"raw_today": [item(0, 0.1)], "raw_forecast": [item(1, 0.2)]})
+    assert [p.estimated for p in pts] == [False, True]

@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.5.6, test)
+# HYXI Energieplanner (versie 0.5.7, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -134,6 +134,28 @@ terugleveropslag of -kosten. Met `raw_forecast` plant de
 planner ook over geschatte prijzen voorbij de bekende day-ahead-prijzen, tot de
 planhorizon (standaard 48 uur). Die schattingen kunnen afwijken; elk nieuw plan
 gebruikt de nieuwste schatting en de echte prijzen zodra die bekend zijn.
+
+### Prijsvoorspelling: ontbrekende afnameprijzen aanvullen
+
+Heeft je afnamesensor (bijvoorbeeld een all-in prijs) voor een deel van de
+planhorizon nog geen prijs, dan kun je bij **Prijsvoorspelling** een sensor met
+kale marktprijzen kiezen, zoals **Prijsreeks** van Energy Price Forecast EU (die
+heeft ook `raw_forecast`, tot een paar dagen vooruit).
+
+- De planner leidt zelf af hoe je afnameprijs uit de marktprijs volgt:
+  *afnameprijs = factor × marktprijs + toeslag*. Dat haalt hij uit de kwartieren
+  van de meest recente dag waarin beide prijzen bekend zijn (minstens 8).
+  Bij Frank is dat bijv. 1,21 × marktprijs + (inkoopvergoeding + energiebelasting) × 1,21.
+- Ligt een bekend kwartier meer dan 0,5 ct/kWh naast die lijn, dan wordt de
+  voorspelling **niet** gebruikt. Status (attribuut `prijsvoorspelling`) zegt
+  waarom, of welke omrekening hij gebruikt.
+- Alleen kwartieren zonder afnameprijs worden aangevuld; bekende prijzen gaan altijd voor.
+- De omrekening is zo goed als je afnamesensor zelf. Gebruik daarom bij voorkeur
+  de echte prijs van je leverancier (bij Frank: *Huidige elektriciteitsprijs (All-in)*).
+- De terugleverprijs heeft dit niet nodig: een terugleversensor met `raw_forecast`
+  (zoals de Prijsreeks) wordt al gelezen, en zonder terugleversensor volgt de
+  terugleverprijs de afnamebron, inclusief de aangevulde kwartieren.
+- Voorspelde prijzen zijn op de tijdlijn gestreept.
 
 ## Zonnepanelen afknijpen
 

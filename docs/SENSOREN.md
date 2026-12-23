@@ -176,7 +176,7 @@ drie velden blijven leeg.
 
 | Veld in de planner | Kies / vul in | Apparaat | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- |
-| Teruglevering: prijssensor | **Prijsreeks** (de kale beursprijs) | Energy Price Forecast EU NL | EUR/kWh | `sensor.huis_ooms_energy_price_forecast_eu_nl_prijsreeks` (afgeleid) |
+| Teruglevering: prijssensor | **Prijsreeks** (de kale beursprijs) | Energy Price Forecast EU NL | EUR/kWh | `sensor.huis_ooms_energy_price_forecast_eu_nl_prijsreeks` (bevestigd) |
 | Teruglevering: opslag of vergoeding | Uit je Frank-contract; **negatief** voor terugleverkosten | – | €/kWh | – |
 | Teruglevering: energiebelasting | Uit je contract, meestal leeg | – | €/kWh | – |
 | Teruglevering: btw | Uit je contract | – | % | – |
@@ -185,8 +185,7 @@ drie velden blijven leeg.
   gebruikt. Leeg betekent: dezelfde sensor als afname. Dan rekent de planner met
   de all-in prijs als terugleverprijs, en die is te hoog.
 - *Prijsreeks* is volgens de documentatie van Energy Price Forecast EU de
-  day-ahead- of spotprijs. De entity-id heb ik afgeleid uit jouw id van de
-  consumentenprijs; controleer hem.
+  day-ahead- of spotprijs. De entity-id is bevestigd met je schermafdruk van 23-12.
 - Wat Frank vanaf 2027 voor teruglevering betaalt (welke opslag of kosten, en of
   er btw over gaat) staat in je contract. Dat weet ik niet zeker. Komt Frank
   later met een eigen terugleverprijssensor, dan kies je die hier.
@@ -199,6 +198,20 @@ drie velden blijven leeg.
 | Prijs per | **Kwartier** of **Uur**, wat in je Frank-contract staat |
 
 De planner leest de echte prijzen eerst en daarna de voorspelling (48 uur).
+
+**Prijsvoorspelling (optioneel)**
+
+| Veld in de planner | Kies | Apparaat | Eenheid | Entity-id |
+| :--- | :--- | :--- | :--- | :--- |
+| Prijsvoorspelling: sensor met kale marktprijzen | **Prijsreeks** | Energy Price Forecast EU NL | EUR/kWh | `sensor.huis_ooms_energy_price_forecast_eu_nl_prijsreeks` (bevestigd) |
+
+Vult kwartieren binnen de horizon aan waarvoor de afnamesensor nog geen prijs
+heeft. De omrekening naar je afnameprijs leidt de planner zelf af; zie de README.
+
+**Alternatief voor de afnamesensor:** *Huidige elektriciteitsprijs (All-in)* van
+de Frank Energie-integratie is de echte Frank-prijs (met de prijzen per kwartier
+als attribuut `prices`); de consumentenprijs van Energy Price Forecast is een
+schatting. De entity-id daarvan weet ik niet; kies hem in de lijst.
 
 ## Geavanceerd
 
