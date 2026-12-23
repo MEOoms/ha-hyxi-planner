@@ -1,0 +1,32 @@
+# Maakt automatisch een GitHub-release (bijv. v0.5.3) zodra het versienummer
+# in manifest.json verandert. HACS toont dan versienummers in plaats van commits.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/hyxi_planner/manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versie lezen
+        id: version
+        run: echo "tag=v$(jq -r .version custom_components/hyxi_planner/manifest.json)" >> "$GITHUB_OUTPUT"
+      - name: Release maken als die nog niet bestaat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG bestaat al"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi
