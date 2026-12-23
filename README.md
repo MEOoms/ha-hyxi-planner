@@ -49,6 +49,41 @@ blijft dus de enige die met de omvormer praat.
 Alles uit de wizard pas je later aan via **Configureren** op de integratie. Daar
 staat ook **Geavanceerd** voor de fijnafstelling.
 
+### Bijwerken en versienummers
+
+- Elke versie op GitHub is een *release* (bijv. `v0.5.8`). HACS toont daardoor
+  versienummers en meldt een nieuwe versie als update.
+- Heb je de integratie geïnstalleerd toen er nog geen releases waren, dan toont
+  HACS een commitcode (bijv. `620b24b`). Zet hem één keer om: open de integratie
+  in HACS, kies via de drie puntjes **Opnieuw downloaden** en kies de nieuwste
+  versie. Daarna gaan updates vanzelf via versienummers.
+- **Na elke update:** herstart Home Assistant en ververs de browser met
+  **Ctrl + F5** (of sluit de pagina en open hem opnieuw). In de Companion-app:
+  Instellingen → Companion-app → Foutopsporing → *Frontend-cache wissen*.
+- Zie je op het dashboard **"Custom element doesn't exist: hyxi-planner-card"**,
+  dan heeft de browser het kaartbestand nog niet geladen. Ververs met Ctrl + F5.
+  Helpt dat niet: open `http://<jouw-ha>:8123/hyxi_planner/hyxi-planner-card.js`;
+  zie je code, dan biedt Home Assistant het bestand aan en is het de browsercache.
+
+### Entity-ids
+
+De integratie legt haar entity-ids zelf vast, altijd beginnend met
+`hyxi_energieplanner_` (bijv. `sensor.hyxi_energieplanner_plan`). Nieuwere versies
+van Home Assistant zetten anders soms de naam van een ruimte of huis ervoor
+(bijv. `sensor.huis_ooms_hyxi_energieplanner_plan`); dan werken de kaart en het
+dashboard niet. Ids die zo zijn ontstaan, worden bij het opstarten
+teruggezet. Een id die je zelf hebt hernoemd, blijft staan.
+
+### Planner actief en Testmodus
+
+| Planner actief | Testmodus | Wat er gebeurt |
+| :--- | :--- | :--- |
+| uit | (maakt niet uit) | Er wordt wel gepland en getoond, maar niets naar de HYXI gestuurd. |
+| aan | aan | Hij rekent alles door en laat in *Huidige actie* zien wat hij zou sturen, maar stuurt niets. |
+| aan | uit | Hij stuurt de HYXI echt aan. |
+
+De besparingsteller loopt altijd, ook als de planner uit staat.
+
 ## De wizard
 
 Welke sensor je waar kiest, staat per stap in [docs/SENSOREN.md](docs/SENSOREN.md).
@@ -108,6 +143,58 @@ de belasting of de btw-regels veranderen.
 Met een aparte terugleversensor plant de planner niet verder vooruit dan de
 laatste bekende terugleverprijs.
 
+### Voorbeeld: Frank Energie (dynamisch contract)
+
+Zo zet je de prijzen precies volgens je contract. De bedragen hieronder komen uit
+een bevestigingsbrief van Frank Energie met de **tarieven van 2026**. Controleer
+ze in je eigen brief of in de app; ze kunnen per contract en per jaar verschillen.
+
+**Contractbedragen omrekenen.** Frank noemt bedragen **inclusief btw**. De planner
+wil opslag en energiebelasting **exclusief btw** en telt de btw er zelf bij op.
+Deel dus door 1,21:
+
+| In je contract (incl. btw) | Invullen (excl. btw) |
+| :--- | :--- |
+| Inkoopvergoeding € 0,01815 per kWh | Afname: opslag **0,015** |
+| Energiebelasting € 0,11085 per kWh | Afname: energiebelasting **0,09161** |
+
+**Teruglevering.** Frank noemt een *inkoopvergoeding teruglevering* (in 2026
+€ 0,01815). Bij Frank krijg je die **extra** bovenop de marktprijs (in
+vergelijkingstabellen groen, positief). Bij andere leveranciers is het vaak een
+kost (rood, negatief). We gaan ervan uit dat je over teruglevering **geen btw**
+terugkrijgt; dan vul je het bedrag zoals het is in, en de btw leeg.
+
+| Veld | Afname | Teruglevering |
+| :--- | :--- | :--- |
+| Prijssensor | **Prijsreeks** (Energy Price Forecast EU, kale EPEX-prijs) | **Prijsreeks** |
+| Opslag | **0,015** | **0,01815** (positief = erbij) |
+| Energiebelasting | **0,09161** | leeg |
+| Btw | **21** | leeg |
+| Prijs per | **Uur** of **Kwartier**: Frank rekent standaard per uur, tenzij je in de app kwartierprijzen hebt gekozen | |
+
+Daarmee wordt afname = (EPEX + 0,015 + 0,09161) × 1,21 en teruglevering =
+EPEX + 0,01815. De Prijsreeks heeft zelf ook een prijsvoorspelling
+(`raw_forecast`), dus het veld *Prijsvoorspelling* is dan niet nodig.
+
+Let op:
+- Vaste kosten per maand (leveringskosten, netbeheer, vermindering energiebelasting)
+  hangen niet af van wanneer je stroom gebruikt en doen voor de planning niet mee.
+- De energiebelasting verandert per 1 januari. Daarvoor verschijnt een herinnering
+  (zie hieronder).
+- Frank schrijft dat de terugleververgoeding vanaf 1 januari 2027 "volgens het op
+  dat moment geldende tarief" gaat. Pas de terugleveringsvelden aan zodra Frank
+  dat bekendmaakt.
+
+**Alternatieven voor de afnamesensor:**
+- *Huidige elektriciteitsprijs (All-in)* uit de Frank Energie-integratie: de echte
+  Frank-prijs, met de prijzen per kwartier als attribuut `prices`. Opslag,
+  belasting en btw dan leeg laten.
+- *Huidige consumentenprijs* van Energy Price Forecast EU: een all-in schatting.
+  Ook dan de velden leeg laten.
+
+Gebruik je een all-in sensor die niet ver genoeg vooruit gaat, kies dan bij
+**Prijsvoorspelling** de Prijsreeks (zie hieronder).
+
 ### Herinnering bij de jaarwisseling
 
 Op 31 december en 1 januari (om 9:00 en bij het opstarten) verschijnt een melding
@@ -134,9 +221,11 @@ uurprijs als gemiddelde van de vier kwartierprijzen. Niet bij Frank nagevraagd.
 
 ### Energy Price Forecast EU
 
-Voor afname: **Huidige consumentenprijs** (all-in; opslag, belasting en btw leeg
-laten). Voor teruglevering kan **Prijsreeks** (de kale beursprijs) met je eigen
-terugleveropslag of -kosten. Met `raw_forecast` plant de
+Twee manieren voor afname: **Prijsreeks** (de kale beursprijs) met de bedragen uit
+je contract (zie het voorbeeld van Frank Energie hierboven; het meest exact), of
+**Huidige consumentenprijs** (een all-in schatting; opslag, belasting en btw leeg
+laten). Voor teruglevering: **Prijsreeks** met je eigen terugleveropslag of
+-kosten. Met `raw_forecast` plant de
 planner ook over geschatte prijzen voorbij de bekende day-ahead-prijzen, tot de
 planhorizon (standaard 48 uur). Die schattingen kunnen afwijken; elk nieuw plan
 gebruikt de nieuwste schatting en de echte prijzen zodra die bekend zijn.
@@ -232,11 +321,14 @@ De integratie levert een eigen kaart mee: **HYXI Energieplanner** (`custom:hyxi-
 Je hoeft niets apart te installeren; na een herstart staat hij in de kaartkiezer
 (eventueel de browsercache verversen). De kaart toont op één tijdas:
 
+- boven de grafiek een legenda van de planacties, als blokken in dezelfde kleuren als de balk;
 - een balk met de geplande acties, met vermogen en duur (bijv. *Laden · 4,0 kW · 3 u*);
-- de inkoopprijs;
+- de inkoopprijs: bekende prijzen doorgetrokken, voorspelde prijzen gestreept;
 - de zonneprognose en het verwachte verbruik;
-- de geplande laadtoestand;
+- de laadtoestand: gemeten (vandaag tot nu, uit de geschiedenis van je SOC-sensor)
+  doorgetrokken, gepland gestreept;
 - een stippellijn voor nu en een doorlopende lijn bij elke dagwissel (00:00);
+- onder de grafiek een legenda met een stukje van elke lijn;
 - onder de grafiek de verwachte kosten van het plan, de kosten zonder batterij,
   de verwachte besparing en wat er vandaag en in totaal is bespaard.
 
@@ -245,6 +337,10 @@ minstens tot het einde van de planhorizon, en verder zolang er prijzen bekend zi
 (*Verleden*, *Nog geen prijzen* of *Buiten planhorizon*); de prijs, de zonneprognose
 en het verwachte verbruik lopen daar wel door, zolang ze bekend zijn.
 Beweeg over de kaart voor de details per kwartier.
+
+De kaart vult de breedte van het dashboard; op een breed scherm worden de
+grafieken ook hoger. Zet de kaart in een sectie op volle breedte (zoals in het
+meegeleverde dashboard) voor de beste leesbaarheid.
 
 ![Tijdlijnkaart met voorbeelddata](docs/tijdlijnkaart.png)
 

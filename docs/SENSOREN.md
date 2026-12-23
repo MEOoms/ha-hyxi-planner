@@ -172,14 +172,24 @@ Leeg laten is 0.
 De consumentenprijs is al all-in (opslag, belasting en btw zitten erin), dus de
 drie velden blijven leeg.
 
+**Of: exact volgens je Frank-contract** (tarieven 2026 uit de bevestigingsbrief,
+bedragen excl. btw; zie de README, *Voorbeeld: Frank Energie*):
+
+| Veld in de planner | Kies / vul in |
+| :--- | :--- |
+| Afname: prijssensor | **Prijsreeks** (`sensor.huis_ooms_energy_price_forecast_eu_nl_prijsreeks`) |
+| Afname: opslag | **0,015** (inkoopvergoeding 0,01815 incl. btw) |
+| Afname: energiebelasting | **0,09161** (0,11085 incl. btw; verandert per 1 januari) |
+| Afname: btw | **21** |
+
 **Teruglevering**
 
 | Veld in de planner | Kies / vul in | Apparaat | Eenheid | Entity-id |
 | :--- | :--- | :--- | :--- | :--- |
 | Teruglevering: prijssensor | **Prijsreeks** (de kale beursprijs) | Energy Price Forecast EU NL | EUR/kWh | `sensor.huis_ooms_energy_price_forecast_eu_nl_prijsreeks` (bevestigd) |
-| Teruglevering: opslag of vergoeding | Uit je Frank-contract; **negatief** voor terugleverkosten | – | €/kWh | – |
-| Teruglevering: energiebelasting | Uit je contract, meestal leeg | – | €/kWh | – |
-| Teruglevering: btw | Uit je contract | – | % | – |
+| Teruglevering: opslag of vergoeding | **0,01815** (Frank: inkoopvergoeding teruglevering, komt **erbij**) | – | €/kWh | – |
+| Teruglevering: energiebelasting | **leeg** | – | €/kWh | – |
+| Teruglevering: btw | **leeg** (aanname: geen btw terug over teruglevering) | – | % | – |
 
 - **Laat de terugleversensor niet leeg** zolang je een all-in sensor voor afname
   gebruikt. Leeg betekent: dezelfde sensor als afname. Dan rekent de planner met
