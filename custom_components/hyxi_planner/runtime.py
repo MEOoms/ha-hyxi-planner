@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfPower
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
@@ -213,6 +214,7 @@ class PlannerRuntime:
         self._p1: deque[tuple[float, float]] = deque()
         self._setpoint_w = 0.0  # P1-regeling: + ontladen, - laden
         self._profile: forecast.LoadProfile | None = None
+        self._reminders_shown: set[str] = set()
         self._profile_built: datetime | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._planning = False
@@ -261,6 +263,13 @@ class PlannerRuntime:
                 hass, self._on_midnight, hour=0, minute=0, second=0
             )
         )
+        # Jaarwisseling: herinnering om belasting en btw na te kijken.
+        self._unsubs.append(
+            async_track_time_change(
+                hass, self._on_year_reminder, hour=9, minute=0, second=0
+            )
+        )
+        self._check_year_reminder()
         self._unsubs.append(
             async_track_time_change(
                 hass, self._on_replan_time, minute=[0, 15, 30, 45], second=5
@@ -317,6 +326,47 @@ class PlannerRuntime:
     @callback
     def _on_replan_time(self, _now: datetime) -> None:
         self.hass.async_create_task(self.async_replan())
+
+    @callback
+    def _on_year_reminder(self, _now) -> None:
+        self._check_year_reminder()
+
+    @callback
+    def _check_year_reminder(self) -> None:
+        """Op 31 december en 1 januari: melding om energiebelasting en btw na te
+        kijken (die veranderen meestal per 1 januari). Hoogstens één melding per
+        dag zolang Home Assistant draait; na een herstart op zo'n dag kan hij
+        nog een keer verschijnen."""
+        today = dt_util.now().date()
+        if (today.month, today.day) not in ((12, 31), (1, 1)):
+            return
+        key = f"{self.entry.entry_id}_{today.isoformat()}"
+        if key in self._reminders_shown:
+            return
+        self._reminders_shown.add(key)
+        year = today.year + 1 if today.month == 12 else today.year
+        imp, exp = self._price_costs()
+
+        def fmt(c) -> str:
+            return (
+                f"opslag € {c.markup:.5f}, energiebelasting € {c.energy_tax:.5f}, "
+                f"btw {c.vat_pct:g} %"
+            )
+
+        persistent_notification.async_create(
+            self.hass,
+            (
+                f"Per 1 januari {year} veranderen meestal de energiebelasting en "
+                "soms de btw of de tarieven van je leverancier. Kijk ze na onder "
+                "Instellingen → Apparaten en diensten → HYXI Energieplanner → "
+                "Configureren → Stroomprijzen.\n\n"
+                f"Nu ingesteld:\n- Afname: {fmt(imp)}\n- Teruglevering: {fmt(exp)}\n\n"
+                "Gebruik je een all-in prijssensor (velden leeg), dan hoeft er "
+                "meestal niets te veranderen."
+            ),
+            title="HYXI Energieplanner: belasting en btw nakijken",
+            notification_id=f"hyxi_planner_jaarwissel_{key}",
+        )
 
     @callback
     def _on_price_change(self, event) -> None:

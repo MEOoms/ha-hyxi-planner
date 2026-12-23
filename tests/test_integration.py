@@ -765,3 +765,26 @@ async def test_forecast_not_used_when_conversion_does_not_fit(hass: HomeAssistan
     assert len(runtime.plan.steps) <= 16
     assert runtime.forecast_info.startswith("Niet gebruikt")
     assert not runtime.estimated_slots
+
+
+async def test_year_change_reminder(hass: HomeAssistant, hyxi, freezer) -> None:
+    from homeassistant.components import persistent_notification as pn
+    freezer.move_to("2026-12-31T10:00:00+01:00")
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    notes = pn._async_get_or_create_notifications(hass)
+    ours = [n for k, n in notes.items() if k.startswith("hyxi_planner_jaarwissel_")]
+    assert len(ours) == 1
+    assert "1 januari 2027" in ours[0]["message"]
+    # Zelfde dag nog eens: geen tweede melding.
+    entry.runtime_data._check_year_reminder()
+    assert len([k for k in notes if k.startswith("hyxi_planner_jaarwissel_")]) == 1
+
+
+async def test_no_reminder_on_normal_day(hass: HomeAssistant, hyxi, freezer) -> None:
+    from homeassistant.components import persistent_notification as pn
+    freezer.move_to("2026-12-23T10:00:00+01:00")
+    device, _calls = hyxi
+    await _run_wizard(hass, device.id)
+    notes = pn._async_get_or_create_notifications(hass)
+    assert not [k for k in notes if k.startswith("hyxi_planner_jaarwissel_")]

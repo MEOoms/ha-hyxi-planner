@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.5.7, test)
+# HYXI Energieplanner (versie 0.5.8, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -107,6 +107,12 @@ de belasting of de btw-regels veranderen.
 
 Met een aparte terugleversensor plant de planner niet verder vooruit dan de
 laatste bekende terugleverprijs.
+
+### Herinnering bij de jaarwisseling
+
+Op 31 december en 1 januari (om 9:00 en bij het opstarten) verschijnt een melding
+in Home Assistant om energiebelasting en btw na te kijken, met de waarden die nu
+zijn ingesteld. Die veranderen meestal per 1 januari.
 
 ### Herkende prijsformaten
 
