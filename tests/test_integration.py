@@ -678,17 +678,21 @@ async def test_card_gets_prices_beyond_horizon(hass: HomeAssistant, hyxi) -> Non
     await hass.async_block_till_done()
     attrs = hass.states.get("sensor.hyxi_energieplanner_plan").attributes
     rows = attrs["kwartieren"]
-    curve = attrs["prijzen"]
+    timeline = attrs["tijdlijn"]
     assert len(rows) == 16  # 4 uur
-    # Het fixture heeft 24 uur aan prijzen vanaf het hele uur.
-    assert len(curve) > len(rows)
-    # Eventuele prijzen van eerder vandaag staan vóór het plan.
-    offset = next(i for i, p in enumerate(curve) if p["start"] == rows[0]["start"])
-    assert curve[offset : offset + len(rows)] == [
-        {"start": r["start"], "inkoop": r["inkoop"]} for r in rows
-    ]
-    # Opslag zit ook in de doorgetrokken prijzen.
-    assert curve[-1]["inkoop"] == pytest.approx(0.50)
+    # Tijdlijn begint om 00:00 vandaag en loopt door tot het einde van de prijzen.
+    assert dt_util.parse_datetime(timeline[0]["start"]) == dt_util.start_of_local_day()
+    assert set(timeline[0]) == {"start", "inkoop", "zon_w", "verbruik_w"}
+    offset = next(i for i, p in enumerate(timeline) if p["start"] == rows[0]["start"])
+    for r, p in zip(rows, timeline[offset:]):
+        assert p["start"] == r["start"]
+        assert p["inkoop"] == r["inkoop"]
+        assert p["zon_w"] == r["zon_w"]
+        assert p["verbruik_w"] == r["verbruik_w"]
+    beyond = timeline[offset + len(rows):]
+    assert beyond and all(p["verbruik_w"] > 0 for p in beyond)
+    # Het fixture heeft 24 uur aan prijzen vanaf het hele uur; opslag zit erin.
+    assert beyond[-1]["inkoop"] == pytest.approx(0.50)
     horizon_end = dt_util.parse_datetime(attrs["horizon_einde"])
     first = dt_util.parse_datetime(rows[0]["start"])
     assert horizon_end - first == timedelta(hours=4)

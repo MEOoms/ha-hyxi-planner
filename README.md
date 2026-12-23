@@ -1,4 +1,4 @@
-# HYXI Energieplanner (versie 0.5.4, test)
+# HYXI Energieplanner (versie 0.5.5, test)
 
 Een Home Assistant-integratie die je HYXI-thuisbatterij per kwartier plant op
 stroomprijs, zonneprognose en je eigen verbruik. Het plan wordt uitgevoerd via
@@ -214,7 +214,8 @@ Je hoeft niets apart te installeren; na een herstart staat hij in de kaartkiezer
 
 De tijdas begint om 00:00 vandaag (met de prijzen van eerder vandaag) en loopt
 minstens tot het einde van de planhorizon, en verder zolang er prijzen bekend zijn. Waar nog geen plan is, is de balk grijs gearceerd met de reden
-(*Verleden*, *Nog geen prijzen* of *Buiten planhorizon*); de prijslijn loopt dan wel door.
+(*Verleden*, *Nog geen prijzen* of *Buiten planhorizon*); de prijs, de zonneprognose
+en het verwachte verbruik lopen daar wel door, zolang ze bekend zijn.
 Beweeg over de kaart voor de details per kwartier.
 
 ![Tijdlijnkaart met voorbeelddata](docs/tijdlijnkaart.png)

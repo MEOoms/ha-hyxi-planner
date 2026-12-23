@@ -191,6 +191,9 @@ class PlannerRuntime:
         # einde van de planhorizon, voor de tijdlijnkaart.
         self.price_curve: list[tuple[datetime, float]] = []
         self.horizon_end: datetime | None = None
+        # Tijdlijn voor de kaart: (start, inkoop of None, zon W, verbruik W) per
+        # kwartier van 00:00 vandaag tot het einde van horizon of prijzen.
+        self.timeline: list[tuple[datetime, float | None, float, float]] = []
         self.status: str = STATUS_OFF
         self.status_detail: str = ""
         self.enabled: bool = False
@@ -322,6 +325,7 @@ class PlannerRuntime:
         self.price_warning = None
         self.price_curve = []
         self.horizon_end = None
+        self.timeline = []
         try:
             plan = await self._async_build_plan()
             self.plan = plan
@@ -422,6 +426,7 @@ class PlannerRuntime:
         periods = await forecast.async_get_pv_periods(
             self.hass, list(self.opt(CONF_PV_FORECAST_ENTRIES) or [])
         )
+        self.timeline = self._build_timeline(now, profile, periods)
         slots = [
             SlotInput(
                 start=start,
@@ -437,6 +442,30 @@ class PlannerRuntime:
         return await self.hass.async_add_executor_job(
             make_plan, slots, params, soc, now
         )
+
+    def _build_timeline(
+        self, now: datetime, profile, periods
+    ) -> list[tuple[datetime, float | None, float, float]]:
+        """Alle bekende gegevens voor de kaart, ook buiten het plan: van 00:00
+        vandaag tot het einde van de horizon of, als dat later is, van de prijzen."""
+        step = timedelta(minutes=SLOT_MINUTES)
+        buy_at = dict(self.price_curve)
+        end = self.horizon_end or now
+        if self.price_curve:
+            end = max(end, self.price_curve[-1][0] + step)
+        t = dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(now)))
+        out = []
+        while t < end:
+            out.append(
+                (
+                    t,
+                    buy_at.get(t),
+                    forecast.pv_for_slot(periods, t),
+                    profile.load_for(t + step / 2),
+                )
+            )
+            t += step
+        return out
 
     def _battery_params(self) -> BatteryParams:
         goal = self.opt(CONF_GOAL)

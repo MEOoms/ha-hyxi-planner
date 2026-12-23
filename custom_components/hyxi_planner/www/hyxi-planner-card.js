@@ -186,16 +186,17 @@ class HyxiPlannerCard extends HTMLElement {
       .filter((r) => !Number.isNaN(r.t) && r.t < limit);
   }
 
-  // Alle bekende inkoopprijzen (ook voorbij het plan) en het einde van de horizon.
+  // Alle bekende gegevens (ook buiten het plan) en het einde van de horizon.
   _extra() {
     const state = this._planState();
     const attrs = (state && state.attributes) || {};
     const limit = this._limit();
-    const prices = (attrs.prijzen || [])
-      .map((p) => ({ t: new Date(p.start).getTime(), inkoop: p.inkoop }))
-      .filter((p) => !Number.isNaN(p.t) && p.t < limit && Number.isFinite(p.inkoop));
+    const timeline = (attrs.tijdlijn || [])
+      .map((p) => ({ ...p, t: new Date(p.start).getTime() }))
+      .filter((p) => !Number.isNaN(p.t) && p.t < limit);
+    const prices = timeline.filter((p) => Number.isFinite(p.inkoop));
     const h = attrs.horizon_einde ? new Date(attrs.horizon_einde).getTime() : NaN;
-    return { prices, horizonEnd: Number.isNaN(h) ? null : Math.min(h, limit) };
+    return { timeline, prices, horizonEnd: Number.isNaN(h) ? null : Math.min(h, limit) };
   }
 
   _render(resizeOnly = false) {
@@ -229,6 +230,9 @@ class HyxiPlannerCard extends HTMLElement {
     const priceEnd = priceRows[priceRows.length - 1].t + QUARTER_MS;
     // Minstens tot het einde van de horizon, verder zolang er prijzen zijn.
     const t1 = Math.max(planEnd, extra.horizonEnd || 0, priceEnd);
+    // Zon en verbruik: de hele tijdlijn, anders alleen het plan.
+    const tl = extra.timeline.filter((p) => p.t >= t0 && p.t < t1);
+    const pvRows = tl.length ? tl : rows;
     const x = (t) => pad.l + ((t - t0) / (t1 - t0)) * innerW;
 
     // Panelen: [y, hoogte]
@@ -311,12 +315,13 @@ class HyxiPlannerCard extends HTMLElement {
     priceRows.forEach((r, i) => {
       const xa = x(r.t);
       const xb = x(r.t + QUARTER_MS);
-      d += `${i ? "L" : "M"}${xa},${py(r.inkoop)}L${xb},${py(r.inkoop)}`;
+      const joined = i && priceRows[i - 1].t + QUARTER_MS === r.t;
+      d += `${joined ? "L" : "M"}${xa},${py(r.inkoop)}L${xb},${py(r.inkoop)}`;
     });
     svg.push(`<path d="${d}" fill="none" stroke="${COLORS.price}" stroke-width="1.8"/>`);
 
     // Zon en verbruik
-    const kw = rows.flatMap((r) => [r.zon_w, r.verbruik_w]);
+    const kw = pvRows.flatMap((r) => [r.zon_w, r.verbruik_w]);
     let wMax = Math.max(...kw, 500) / 1000;
     wMax = Math.ceil(wMax);
     const wy = (w) => power.y + power.h - (w / 1000 / wMax) * power.h;
@@ -324,13 +329,15 @@ class HyxiPlannerCard extends HTMLElement {
     tick(wy(wMax * 1000), String(wMax));
     tick(wy(0), "0");
     const mid = (r) => x(r.t + QUARTER_MS / 2);
-    let pv = `M${x(planStart)},${wy(0)}`;
-    rows.forEach((r) => (pv += `L${mid(r)},${wy(r.zon_w)}`));
-    pv += `L${x(planEnd)},${wy(0)}Z`;
+    const pvStart = pvRows[0].t;
+    const pvEnd = pvRows[pvRows.length - 1].t + QUARTER_MS;
+    let pv = `M${x(pvStart)},${wy(0)}`;
+    pvRows.forEach((r) => (pv += `L${mid(r)},${wy(r.zon_w)}`));
+    pv += `L${x(pvEnd)},${wy(0)}Z`;
     svg.push(
       `<path d="${pv}" fill="${COLORS.pv}" fill-opacity="0.22" stroke="${COLORS.pv}" stroke-width="1.5"/>`
     );
-    const load = rows.map((r, i) => `${i ? "L" : "M"}${mid(r)},${wy(r.verbruik_w)}`).join("");
+    const load = pvRows.map((r, i) => `${i ? "L" : "M"}${mid(r)},${wy(r.verbruik_w)}`).join("");
     svg.push(`<path d="${load}" fill="none" stroke="${COLORS.load}" stroke-width="1.5"/>`);
 
     // Laadtoestand
@@ -423,10 +430,10 @@ class HyxiPlannerCard extends HTMLElement {
       ${costHtml}
     </ha-card>`;
 
-    this._bindHover(rows, priceRows, planStart, planEnd, x, t0, t1, pad, innerW);
+    this._bindHover(rows, tl, planStart, planEnd, x, t0, t1, pad, innerW);
   }
 
-  _bindHover(rows, priceRows, planStart, planEnd, x, t0, t1, pad, innerW) {
+  _bindHover(rows, timeline, planStart, planEnd, x, t0, t1, pad, innerW) {
     const root = this.shadowRoot;
     const hit = root.getElementById("hit");
     const cursor = root.getElementById("cursor");
@@ -443,7 +450,7 @@ class HyxiPlannerCard extends HTMLElement {
       if (t < planStart || t >= planEnd) {
         // Buiten het plan: alleen de prijs, als die bekend is.
         const slot = planStart + Math.floor((t - planStart) / QUARTER_MS) * QUARTER_MS;
-        const p = priceRows.find((q) => q.t === slot);
+        const p = timeline.find((q) => q.t === slot);
         const xi = x(slot + QUARTER_MS / 2);
         cursor.setAttribute("x1", xi);
         cursor.setAttribute("x2", xi);
@@ -451,7 +458,8 @@ class HyxiPlannerCard extends HTMLElement {
         tip.innerHTML = `
           <b>${hhmm(new Date(slot))}–${hhmm(new Date(slot + QUARTER_MS))}</b>
           <div>Geen plan</div>
-          ${p ? `<div>Inkoop € ${fmt(p.inkoop, 3)}</div>` : "<div>Prijs nog niet bekend</div>"}`;
+          ${p && Number.isFinite(p.inkoop) ? `<div>Inkoop € ${fmt(p.inkoop, 3)}</div>` : "<div>Prijs nog niet bekend</div>"}
+          ${p ? `<div>Zon ${fmt(p.zon_w / 1000)} kW · verbruik ${fmt(p.verbruik_w / 1000)} kW</div>` : ""}`;
         place(xi);
         return;
       }
