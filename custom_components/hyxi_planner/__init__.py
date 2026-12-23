@@ -11,9 +11,12 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
 from homeassistant.components import persistent_notification
+
+from .ids import entity_id_for
 
 from .const import (
     CONF_ENERGY_TAX,
@@ -41,6 +44,7 @@ type PlannerConfigEntry = ConfigEntry[PlannerRuntime]
 async def async_setup_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> bool:
     """Start de planner."""
     await _async_register_card(hass)
+    _fix_entity_ids(hass, entry)
     runtime = PlannerRuntime(hass, entry)
     entry.runtime_data = runtime
     # Eerst de entiteiten: de schakelaars zetten bij het herstellen van hun
@@ -49,6 +53,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> b
     await runtime.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
+
+
+def _fix_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Zet bestaande entity-ids op de vaste namen (zonder ruimte- of huisnaam).
+
+    Alleen ids die Home Assistant zelf heeft gemaakt met iets ervoor, zoals
+    ``sensor.huis_ooms_hyxi_energieplanner_plan``. Een id die je zelf anders
+    hebt genoemd, blijft staan. En alleen als de vaste naam nog vrij is.
+    """
+    registry = er.async_get(hass)
+    for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+        key = reg.unique_id.removeprefix(f"{entry.entry_id}_")
+        wanted = entity_id_for(reg.domain, key)
+        if not wanted or reg.entity_id == wanted:
+            continue
+        if not reg.entity_id.endswith("_" + wanted.split(".", 1)[1]):
+            continue  # zelf gekozen naam: niet aankomen
+        if registry.async_get(wanted) is not None:
+            _LOGGER.warning("Kan %s niet hernoemen naar %s: bestaat al", reg.entity_id, wanted)
+            continue
+        _LOGGER.info("Entity-id %s wordt %s", reg.entity_id, wanted)
+        registry.async_update_entity(reg.entity_id, new_entity_id=wanted)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

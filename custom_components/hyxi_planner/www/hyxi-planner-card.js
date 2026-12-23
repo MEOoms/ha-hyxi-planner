@@ -101,9 +101,22 @@ class HyxiPlannerCard extends HTMLElement {
     }
   }
 
+  // De plan-sensor: de ingestelde, of anders een sensor die eindigt op
+  // hyxi_energieplanner_plan (bijvoorbeeld met een ruimtenaam ervoor).
+  _planState() {
+    const hass = this._hass;
+    if (!hass) return undefined;
+    const direct = hass.states[this._config.entity];
+    if (direct) return direct;
+    const id = Object.keys(hass.states).find(
+      (e) => e.startsWith("sensor.") && e.endsWith("hyxi_energieplanner_plan")
+    );
+    return id ? hass.states[id] : undefined;
+  }
+
   set hass(hass) {
     this._hass = hass;
-    const state = hass.states[this._config.entity];
+    const state = this._planState();
     const key = state ? state.last_updated : "none";
     if (key !== this._key) {
       this._key = key;
@@ -120,7 +133,7 @@ class HyxiPlannerCard extends HTMLElement {
   }
 
   _rows() {
-    const state = this._hass && this._hass.states[this._config.entity];
+    const state = this._planState();
     const raw = (state && state.attributes.kwartieren) || [];
     const limit = Date.now() + this._config.hours * 3600000;
     return raw

@@ -2,13 +2,33 @@
 
 from __future__ import annotations
 
+from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.button import ButtonEntity
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN
+from .ids import entity_id_for
 from .runtime import PlannerRuntime
+
+# Platform per basisklasse, voor de vaste entity-id.
+_PLATFORMS = (
+    (BinarySensorEntity, "binary_sensor"),
+    (SensorEntity, "sensor"),
+    (SwitchEntity, "switch"),
+    (ButtonEntity, "button"),
+)
+
+
+def _platform_of(entity: Entity) -> str | None:
+    for cls, platform in _PLATFORMS:
+        if isinstance(entity, cls):
+            return platform
+    return None
 
 
 class PlannerEntity(Entity):
@@ -27,6 +47,10 @@ class PlannerEntity(Entity):
             manufacturer="HYXI Energieplanner",
             entry_type=DeviceEntryType.SERVICE,
         )
+        platform = _platform_of(self)
+        fixed = entity_id_for(platform, key) if platform else None
+        if fixed:
+            self.entity_id = fixed
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

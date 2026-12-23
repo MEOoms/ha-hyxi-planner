@@ -640,3 +640,25 @@ async def test_unknown_forecast_from_dashboard_is_not_suggested(hass: HomeAssist
             {"grid_power": GRID, "pv_forecast_entries": suggested["pv_forecast_entries"]},
         )
         assert result["step_id"] == "solar"
+
+
+async def test_prefixed_entity_ids_are_fixed(hass: HomeAssistant, hyxi) -> None:
+    """Een id met een ruimtenaam ervoor wordt bij het starten teruggezet;
+    een zelf gekozen id blijft staan."""
+    from homeassistant.helpers import entity_registry as er
+
+    device, _calls = hyxi
+    entry = await _run_wizard(hass, device.id)
+    registry = er.async_get(hass)
+    registry.async_update_entity(
+        "sensor.hyxi_energieplanner_plan", new_entity_id="sensor.huis_ooms_hyxi_energieplanner_plan"
+    )
+    registry.async_update_entity(
+        "sensor.hyxi_energieplanner_status", new_entity_id="sensor.mijn_status"
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get("sensor.hyxi_energieplanner_plan") is not None
+    assert registry.async_get("sensor.huis_ooms_hyxi_energieplanner_plan") is None
+    assert registry.async_get("sensor.mijn_status") is not None
+    assert hass.states.get("sensor.hyxi_energieplanner_plan") is not None
