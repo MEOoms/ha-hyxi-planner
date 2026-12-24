@@ -255,7 +255,7 @@ class HyxiPlannerCard extends HTMLElement {
       return;
     }
 
-    const pad = { l: 44, r: 12 };
+    const pad = { l: 44, r: 44 };
     const innerW = width - 32 - pad.l - pad.r; // ha-card padding
     const planStart = rows[0].t;
     const today = new Date(Date.now());
@@ -334,18 +334,33 @@ class HyxiPlannerCard extends HTMLElement {
       );
     const tick = (y, text) =>
       svg.push(`<text x="${pad.l - 8}" y="${y + 3.5}" class="tick" text-anchor="end">${text}</text>`);
+    // Y-as: dunne gestippelde hulplijn met het label links én rechts.
+    const yLine = (y, text, dotted = true) => {
+      if (dotted) {
+        svg.push(
+          `<line x1="${pad.l}" x2="${pad.l + innerW}" y1="${y}" y2="${y}" class="hgrid"/>`
+        );
+      }
+      tick(y, text);
+      svg.push(
+        `<text x="${pad.l + innerW + 8}" y="${y + 3.5}" class="tick" text-anchor="start">${text}</text>`
+      );
+    };
 
     // Prijs (traplijn)
     const prices = priceRows.map((r) => r.inkoop);
     const rawMin = Math.min(...prices);
     const rawMax = Math.max(...prices);
-    const room = Math.max((rawMax - rawMin) * 0.12, 0.005);
-    const pMin = rawMin - room;
-    const pMax = rawMax + room;
+    // As in stappen van 10 ct, afgerond naar buiten.
+    const P_STEP = 0.1;
+    const pMin = Math.floor(rawMin / P_STEP + 1e-9) * P_STEP;
+    let pMax = Math.ceil(rawMax / P_STEP - 1e-9) * P_STEP;
+    if (pMax - pMin < P_STEP - 1e-9) pMax = pMin + P_STEP;
     const py = (v) => price.y + price.h - ((v - pMin) / (pMax - pMin)) * price.h;
     panel(price, "Inkoopprijs", "€/kWh");
-    tick(py(rawMax), fmt(rawMax, 2));
-    tick(py(rawMin), fmt(rawMin, 2));
+    for (let v = pMin; v <= pMax + 1e-9; v += P_STEP) {
+      yLine(py(v), fmt(v, 2), Math.abs(v - pMin) > 1e-9);
+    }
     if (pMin < 0 && pMax > 0) {
       svg.push(
         `<line x1="${pad.l}" x2="${pad.l + innerW}" y1="${py(0)}" y2="${py(0)}" class="zero"/>`
@@ -375,12 +390,12 @@ class HyxiPlannerCard extends HTMLElement {
 
     // Zon en verbruik
     const kw = pvRows.flatMap((r) => [r.zon_w, r.verbruik_w]);
-    let wMax = Math.max(...kw, 500) / 1000;
-    wMax = Math.ceil(wMax);
+    // As in stappen van 2 kW.
+    const W_STEP = 2;
+    const wMax = Math.max(Math.ceil(Math.max(...kw, 500) / 1000 / W_STEP - 1e-9) * W_STEP, W_STEP);
     const wy = (w) => power.y + power.h - (w / 1000 / wMax) * power.h;
     panel(power, "Zon en verbruik", "kW");
-    tick(wy(wMax * 1000), String(wMax));
-    tick(wy(0), "0");
+    for (let v = 0; v <= wMax; v += W_STEP) yLine(wy(v * 1000), String(v), v > 0);
     const mid = (r) => x(r.t + QUARTER_MS / 2);
     const pvStart = pvRows[0].t;
     const pvEnd = pvRows[pvRows.length - 1].t + QUARTER_MS;
@@ -396,11 +411,8 @@ class HyxiPlannerCard extends HTMLElement {
     // Laadtoestand
     const sy = (v) => soc.y + soc.h - (v / 100) * soc.h;
     panel(soc, "Laadtoestand", "%");
-    tick(sy(100), "100");
-    tick(sy(0), "0");
-    svg.push(
-      `<line x1="${pad.l}" x2="${pad.l + innerW}" y1="${sy(50)}" y2="${sy(50)}" class="grid"/>`
-    );
+    // As in stappen van 20 %.
+    for (let v = 0; v <= 100; v += 20) yLine(sy(v), String(v), v > 0);
     // Gemeten (vandaag tot nu): trap, want de sensor springt per meting.
     const hist = (this._socHistory || []).filter((p) => p.t < Date.now());
     if (hist.length) {
@@ -597,6 +609,8 @@ const STYLE = `<style>
   .costs div { display: flex; flex-direction: column; gap: 2px; }
   .costs span { font-size: 11px; color: var(--secondary-text-color, #888); }
   .costs b { font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
+  .hgrid { stroke: var(--secondary-text-color, #888); stroke-width: 1; stroke-opacity: .35;
+    stroke-dasharray: 2 4; }
   .zero { stroke: var(--secondary-text-color, #888); stroke-dasharray: 2 3; }
   .now { stroke: var(--primary-color, #03a9f4); stroke-width: 1.5; stroke-dasharray: 3 3; }
   .cursor { stroke: var(--primary-text-color); stroke-opacity: .35; }
