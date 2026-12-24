@@ -390,12 +390,16 @@ class HyxiPlannerCard extends HTMLElement {
 
     // Zon en verbruik
     const kw = pvRows.flatMap((r) => [r.zon_w, r.verbruik_w]);
-    // As in stappen van 2 kW.
-    const W_STEP = 2;
-    const wMax = Math.max(Math.ceil(Math.max(...kw, 500) / 1000 / W_STEP - 1e-9) * W_STEP, W_STEP);
+    // Stapgrootte past zich aan: fijn bij weinig vermogen (winter), 2 kW bij veel (zomer).
+    const peakKw = Math.max(...kw, 500) / 1000;
+    const W_STEP = peakKw <= 2 ? 0.5 : peakKw <= 4 ? 1 : 2;
+    const wMax = Math.max(Math.ceil(peakKw / W_STEP - 1e-9) * W_STEP, W_STEP);
     const wy = (w) => power.y + power.h - (w / 1000 / wMax) * power.h;
     panel(power, "Zon en verbruik", "kW");
-    for (let v = 0; v <= wMax; v += W_STEP) yLine(wy(v * 1000), String(v), v > 0);
+    for (let i = 0; i * W_STEP <= wMax + 1e-9; i++) {
+      const v = i * W_STEP;
+      yLine(wy(v * 1000), W_STEP < 1 ? fmt(v, 1) : String(v), i > 0);
+    }
     const mid = (r) => x(r.t + QUARTER_MS / 2);
     const pvStart = pvRows[0].t;
     const pvEnd = pvRows[pvRows.length - 1].t + QUARTER_MS;
