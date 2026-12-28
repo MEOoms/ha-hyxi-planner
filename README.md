@@ -322,6 +322,36 @@ er nog geen geschiedenis is.
    verbruik regelen door* op *Deze integratie via P1*.
 4. Zet daarna **Testmodus** uit. Volg de eerste dagen **Wijkt af van plan**.
 
+## Waarom laadt hij uit het net?
+
+Laadt het plan ergens uit het net, dan legt de planner bij elk nieuw plan
+(elke 15 minuten) uit waarom. Dat zie je op twee plekken:
+
+- **Sensor _Waarom laden uit net_** (`sensor.hyxi_energieplanner_waarom_laden_uit_net`).
+  De waarde is hoeveel kWh het plan in totaal uit het net wil laden (0 = niet).
+  De attributen komen in de geschiedenis, dus je kunt achteraf terugkijken wat de
+  planner op een bepaald moment dacht (Geschiedenis → deze sensor → attributen).
+- **De pop-up van de tijdlijnkaart**: beweeg over een blok *Laden uit net*.
+
+Om de keuze te verklaren rekent de planner hetzelfde plan een tweede keer door,
+maar dan zonder laden uit het net, en zet de twee naast elkaar:
+
+| Attribuut | Betekenis |
+|---|---|
+| `uitleg` | Korte uitleg in gewone taal |
+| `bepaald_om` | Wanneer dit plan is gemaakt |
+| `laadblokken` | Per aaneengesloten laadblok: van, tot, kWh, gemiddelde inkoopprijs, SOC van → tot |
+| `zon_verwacht_kwh`, `verbruik_verwacht_kwh` | Verwachte zon en verbruik tot het einde van het plan (`plan_einde`) |
+| `met_netladen`, `zonder_netladen` | Per variant: kosten, SOC aan het einde, kWh uit de batterij teruggeleverd (met gemiddelde prijs), kWh zon teruggeleverd |
+| `voordeel_binnen_plan_eur` | Hoeveel goedkoper het plan met netladen is binnen de planhorizon |
+| `voordeel_restwaarde_eur` | Waarde van de extra lading die aan het einde van het plan over is (`extra_restlading_kwh` × `restwaarde_per_kwh`) |
+| `voordeel_totaal_eur` | De som: waarom de planner kiest voor laden |
+
+Zo zie je bijvoorbeeld of hij laadt om 's avonds terug te leveren, om de batterij
+vol te hebben voor dure uren, of vooral om de restwaarde aan het einde van het plan.
+Komt het voordeel vooral uit de restwaarde, dan is het laden een gok op prijzen
+na de planhorizon.
+
 ## Tijdlijnkaart
 
 De integratie levert een eigen kaart mee: **HYXI Energieplanner** (`custom:hyxi-planner-card`).
@@ -343,7 +373,8 @@ De tijdas begint om 00:00 vandaag (met de prijzen van eerder vandaag) en loopt
 minstens tot het einde van de planhorizon, en verder zolang er prijzen bekend zijn. Waar nog geen plan is, is de balk grijs gearceerd met de reden
 (*Verleden*, *Nog geen prijzen* of *Buiten planhorizon*); de prijs, de zonneprognose
 en het verwachte verbruik lopen daar wel door, zolang ze bekend zijn.
-Beweeg over de kaart voor de details per kwartier.
+Beweeg over de kaart voor de details per kwartier; bij *Laden uit net* staat
+in de pop-up ook waarom (zie hierboven).
 
 De kaart vult de breedte van het dashboard; op een breed scherm worden de
 grafieken ook hoger. Zet de kaart in een sectie op volle breedte (zoals in het

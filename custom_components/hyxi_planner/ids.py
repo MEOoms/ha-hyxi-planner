@@ -22,6 +22,7 @@ OBJECT_IDS: dict[tuple[str, str], str] = {
     ("sensor", "expected_savings"): "verwachte_besparing",
     ("sensor", "planned_soc"): "geplande_laadtoestand",
     ("sensor", "next_grid_charge"): "volgende_keer_laden_uit_net",
+    ("sensor", "grid_charge_reason"): "waarom_laden_uit_net",
     ("sensor", "load_history_hours"): "uren_verbruiksgeschiedenis",
     ("sensor", "pv_limit"): "begrenzing_zonnepanelen",
     ("sensor", "savings_today"): "bespaard_vandaag",

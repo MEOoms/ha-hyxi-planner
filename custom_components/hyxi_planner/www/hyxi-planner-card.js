@@ -218,6 +218,7 @@ class HyxiPlannerCard extends HTMLElement {
   _rows() {
     const state = this._planState();
     const raw = (state && state.attributes.kwartieren) || [];
+    this._reason = (state && state.attributes.netladen_uitleg) || null;
     const limit = this._limit();
     return raw
       .map((r) => ({ ...r, t: new Date(r.start).getTime() }))
@@ -542,8 +543,9 @@ class HyxiPlannerCard extends HTMLElement {
       const t = t0 + (px / rect.width) * (t1 - t0);
       const place = (xi) => {
         tip.hidden = false;
-        const left = Math.min(Math.max(xi + 12, 0), pad.l + innerW - 210);
-        tip.style.left = `${xi > pad.l + innerW - 220 ? xi - 222 : left}px`;
+        const w = tip.classList.contains("wide") ? 290 : 220;
+        const left = Math.min(Math.max(xi + 12, 0), pad.l + innerW - w + 10);
+        tip.style.left = `${xi > pad.l + innerW - w ? Math.max(xi - w - 2, 0) : left}px`;
       };
       const measured = (until) => {
         const hist = (this._socHistory || []).filter((q) => q.t <= until);
@@ -559,6 +561,7 @@ class HyxiPlannerCard extends HTMLElement {
         cursor.setAttribute("x1", xi);
         cursor.setAttribute("x2", xi);
         cursor.setAttribute("visibility", "visible");
+        tip.classList.remove("wide");
         tip.innerHTML = `
           <b>${hhmm(new Date(slot))}–${hhmm(new Date(slot + QUARTER_MS))}</b>
           <div>Geen plan</div>
@@ -584,7 +587,9 @@ class HyxiPlannerCard extends HTMLElement {
         <div><i style="background:${a.color}"></i>${a.label} · ${bat}</div>
         <div>Inkoop € ${fmt(r.inkoop, 3)} · terug € ${fmt(r.teruglevering, 3)}${r.voorspeld ? " (voorspeld)" : ""}</div>
         <div>Zon ${fmt(r.zon_w / 1000)} kW · verbruik ${fmt(r.verbruik_w / 1000)} kW</div>
-        <div>Net ${fmt(r.net_w / 1000)} kW · SOC ${fmt(r.soc, 0)}%</div>`;
+        <div>Net ${fmt(r.net_w / 1000)} kW · SOC ${fmt(r.soc, 0)}%</div>
+        ${r.actie === "laden_uit_net" ? reasonHtml(this._reason) : ""}`;
+      tip.classList.toggle("wide", r.actie === "laden_uit_net" && !!this._reason);
       place(xi);
     };
     const leave = () => {
@@ -594,6 +599,29 @@ class HyxiPlannerCard extends HTMLElement {
     hit.addEventListener("pointermove", move);
     hit.addEventListener("pointerleave", leave);
   }
+}
+
+/** Uitleg in de pop-up: waarom het plan uit het net laadt. */
+function reasonHtml(r) {
+  if (!r) return "";
+  const m = r.met_netladen || {};
+  const z = r.zonder_netladen || {};
+  const eur = (v) => (Number.isFinite(v) ? `€ ${fmt(v, 2)}` : "–");
+  const row = (label, a, b) => `<tr><td>${label}</td><td>${a}</td><td>${b}</td></tr>`;
+  return `<div class="why">
+    <b>Waarom laden uit net?</b> <span style="opacity:.7">(plan van ${r.bepaald_om})</span>
+    <div>In totaal ${fmt(r.netladen_kwh)} kWh uit het net.</div>
+    <div>Voordeel binnen plan ${eur(r.voordeel_binnen_plan_eur)}</div>
+    <div>Restwaarde ${eur(r.voordeel_restwaarde_eur)} (${fmt(r.extra_restlading_kwh)} kWh meer over om ${r.plan_einde}, à € ${fmt(r.restwaarde_per_kwh, 3)})</div>
+    <table>
+      ${row("", "<b>met</b>", "<b>zonder</b>")}
+      ${row("Kosten plan", eur(m.kosten), eur(z.kosten))}
+      ${row("Batterij → net", `${fmt(m.ontladen_naar_net_kwh)} kWh`, `${fmt(z.ontladen_naar_net_kwh)} kWh`)}
+      ${row("Zon → net", `${fmt(m.zon_teruggeleverd_kwh)} kWh`, `${fmt(z.zon_teruggeleverd_kwh)} kWh`)}
+      ${row("SOC einde plan", `${fmt(m.soc_einde_plan, 0)}%`, `${fmt(z.soc_einde_plan, 0)}%`)}
+    </table>
+    <div style="opacity:.7">Zon verwacht ${fmt(r.zon_verwacht_kwh)} kWh, verbruik ${fmt(r.verbruik_verwacht_kwh)} kWh tot ${r.plan_einde}</div>
+  </div>`;
 }
 
 const STYLE = `<style>
@@ -641,6 +669,11 @@ const STYLE = `<style>
     background: var(--card-background-color, #fff); color: var(--primary-text-color);
     box-shadow: 0 2px 10px rgba(0,0,0,.18); border: 1px solid var(--divider-color, #ddd); }
   .tip b { font-weight: 600; }
+  .tip.wide { width: 270px; }
+  .tip .why { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--divider-color, #ddd); }
+  .tip .why table { border-collapse: collapse; width: 100%; }
+  .tip .why td { padding: 0 4px 0 0; white-space: nowrap; }
+  .tip .why td + td { text-align: right; }
   .empty { color: var(--secondary-text-color); font-size: 13px; padding: 12px 0; }
 </style>`;
 

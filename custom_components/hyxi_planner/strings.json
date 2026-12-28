@@ -311,6 +311,9 @@
       "next_grid_charge": {
         "name": "Volgende keer laden uit net"
       },
+      "grid_charge_reason": {
+        "name": "Waarom laden uit net"
+      },
       "load_history_hours": {
         "name": "Uren verbruiksgeschiedenis"
       },

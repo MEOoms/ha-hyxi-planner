@@ -22,7 +22,7 @@ Tekenafspraken:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 SLOT_MINUTES = 15
@@ -379,3 +379,118 @@ def _grid_allowed(
         if -grid_w > max(-net_w, params.max_export_w):
             return False
     return True
+
+
+def _local_hhmm(moment: datetime) -> str:
+    return moment.astimezone().strftime("%d-%m %H:%M") if moment.tzinfo else (
+        moment.strftime("%d-%m %H:%M")
+    )
+
+
+def explain_grid_charge(
+    slots: list[SlotInput],
+    params: BatteryParams,
+    soc_now_pct: float,
+    plan: Plan,
+    created: datetime,
+    fmt=_local_hhmm,
+) -> dict | None:
+    """Leg uit waarom het plan uit het net laadt.
+
+    Rekent hetzelfde plan nog eens door zonder laden uit het net en zet de
+    twee naast elkaar. Geeft None als het plan niet uit het net laadt.
+    """
+    charge_steps = [s for s in plan.steps if s.action == ACTION_CHARGE_GRID]
+    if not charge_steps:
+        return None
+    without = make_plan(
+        slots,
+        replace(params, allow_grid_charge=False),
+        soc_now_pct,
+        created,
+        terminal_value_per_kwh=plan.terminal_value_per_kwh,
+    )
+    cap_kwh = params.capacity_wh / 1000
+
+    # Aaneengesloten laadblokken.
+    blocks: list[dict] = []
+    prev_end = None
+    for s in charge_steps:
+        kwh = min(s.battery_w, s.grid_w) * SLOT_HOURS / 1000
+        if blocks and prev_end == s.start:
+            b = blocks[-1]
+            b["_cost"] += kwh * s.buy
+            b["kwh"] += kwh
+            b["_end"] = s.start + timedelta(minutes=SLOT_MINUTES)
+            b["soc_na"] = round(s.soc_end_pct)
+        else:
+            blocks.append(
+                {
+                    "_start": s.start,
+                    "_end": s.start + timedelta(minutes=SLOT_MINUTES),
+                    "kwh": kwh,
+                    "_cost": kwh * s.buy,
+                    "soc_voor": round(s.soc_start_pct),
+                    "soc_na": round(s.soc_end_pct),
+                }
+            )
+        prev_end = s.start + timedelta(minutes=SLOT_MINUTES)
+    laadblokken = [
+        {
+            "van": fmt(b["_start"]),
+            "tot": fmt(b["_end"]),
+            "kwh": round(b["kwh"], 2),
+            "gem_inkoopprijs": round(b["_cost"] / b["kwh"], 4) if b["kwh"] else None,
+            "soc_van_tot": f"{b['soc_voor']} -> {b['soc_na']} %",
+        }
+        for b in blocks
+    ]
+    grid_kwh = sum(b["kwh"] for b in blocks)
+
+    def summary(p: Plan) -> dict:
+        export_batt = 0.0
+        export_batt_eur = 0.0
+        pv_export = 0.0
+        for s in p.steps:
+            if s.action == ACTION_DISCHARGE_EXPORT:
+                kwh = min(-s.battery_w, -s.grid_w) * SLOT_HOURS / 1000
+                export_batt += kwh
+                export_batt_eur += kwh * s.sell
+            elif s.grid_w < 0 and s.pv_w > 0:
+                pv_export += min(-s.grid_w, s.pv_w) * SLOT_HOURS / 1000
+        end_soc = p.steps[-1].soc_end_pct if p.steps else soc_now_pct
+        return {
+            "kosten": round(p.total_cost, 2),
+            "soc_einde_plan": round(end_soc),
+            "restlading_kwh": round(end_soc / 100 * cap_kwh, 1),
+            "ontladen_naar_net_kwh": round(export_batt, 1),
+            "ontladen_naar_net_gem_prijs": (
+                round(export_batt_eur / export_batt, 4) if export_batt else None
+            ),
+            "zon_teruggeleverd_kwh": round(pv_export, 1),
+        }
+
+    met = summary(plan)
+    zonder = summary(without)
+    tv = plan.terminal_value_per_kwh
+    in_horizon = without.total_cost - plan.total_cost
+    rest_kwh = (met["soc_einde_plan"] - zonder["soc_einde_plan"]) / 100 * cap_kwh
+    rest_eur = rest_kwh * tv
+    return {
+        "bepaald_om": fmt(created),
+        "soc_bij_start": round(soc_now_pct),
+        "netladen_kwh": round(grid_kwh, 2),
+        "laadblokken": laadblokken,
+        "zon_verwacht_kwh": round(sum(s.pv_w for s in slots) * SLOT_HOURS / 1000, 1),
+        "verbruik_verwacht_kwh": round(
+            sum(s.load_w for s in slots) * SLOT_HOURS / 1000, 1
+        ),
+        "plan_einde": fmt(slots[-1].start + timedelta(minutes=SLOT_MINUTES)),
+        "met_netladen": met,
+        "zonder_netladen": zonder,
+        "voordeel_binnen_plan_eur": round(in_horizon, 2),
+        "restwaarde_per_kwh": round(tv, 4),
+        "extra_restlading_kwh": round(rest_kwh, 1),
+        "voordeel_restwaarde_eur": round(rest_eur, 2),
+        "voordeel_totaal_eur": round(in_horizon + rest_eur, 2),
+    }

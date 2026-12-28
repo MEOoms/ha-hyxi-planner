@@ -328,6 +328,19 @@ async def test_plan_attribute_has_card_fields(hass: HomeAssistant, hyxi) -> None
     assert set(rows[0]) >= {"start", "actie", "batterij_w", "net_w", "soc_start", "soc", "inkoop", "teruglevering", "verbruik_w", "zon_w"}
 
 
+async def test_grid_charge_reason_sensor(hass: HomeAssistant, hyxi) -> None:
+    device, _calls = hyxi
+    await _run_wizard(hass, device.id)
+    state = hass.states.get("sensor.hyxi_energieplanner_waarom_laden_uit_net")
+    assert state is not None
+    assert state.state not in ("unknown", "unavailable")
+    assert "uitleg" in state.attributes
+    plan = hass.states.get("sensor.hyxi_energieplanner_plan")
+    assert "netladen_uitleg" in plan.attributes
+    if float(state.state) > 0:
+        assert plan.attributes["netladen_uitleg"]["netladen_kwh"] == float(state.state)
+
+
 PV_LIMIT = "number.solaredge_active_power_limit"
 PV_POWER = "sensor.solaredge_ac_power"
 

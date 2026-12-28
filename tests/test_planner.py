@@ -247,3 +247,24 @@ def test_savings_day_roll_and_restore() -> None:
     assert back.today_eur == 0.5
     tr.reset_total(datetime(2027, 1, 6, tzinfo=timezone.utc))
     assert tr.state.total_eur == 0 and tr.state.since.day == 6
+
+
+def test_explain_grid_charge_none_without_grid_charging():
+    s = slots([0.30] * 16)
+    plan = planner.make_plan(s, PARAMS, 50, T0)
+    assert planner.explain_grid_charge(s, PARAMS, 50, plan, T0) is None
+
+
+def test_explain_grid_charge_compares_with_and_without():
+    """Uitleg zet het plan naast hetzelfde plan zonder laden uit het net."""
+    s = slots([0.05] * 8 + [0.45] * 16)
+    plan = planner.make_plan(s, PARAMS, 20, T0)
+    r = planner.explain_grid_charge(s, PARAMS, 20, plan, T0)
+    assert r is not None
+    assert r["netladen_kwh"] > 0
+    assert r["laadblokken"] and r["laadblokken"][0]["gem_inkoopprijs"] == pytest.approx(0.05)
+    assert r["met_netladen"]["kosten"] < r["zonder_netladen"]["kosten"]
+    assert r["voordeel_totaal_eur"] > 0
+    assert r["zon_verwacht_kwh"] == 0
+    # Het eerste laadblok begint bij de start en sluit aaneen.
+    assert r["laadblokken"][0]["van"] == T0.astimezone().strftime("%d-%m %H:%M")

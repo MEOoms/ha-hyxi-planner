@@ -104,6 +104,7 @@ from .planner import (
     Plan,
     PlanStep,
     SlotInput,
+    explain_grid_charge,
     make_plan,
 )
 
@@ -191,6 +192,8 @@ class PlannerRuntime:
         self.price_warning: str | None = None
         # Uitleg over de prijsvoorspelling (omrekening of waarom niet gebruikt).
         self.forecast_info: str | None = None
+        # Waarom het plan uit het net laadt (None = laadt niet uit het net).
+        self.grid_charge_reason: dict | None = None
         # Kwartieren waarvan de afnameprijs voorspeld is.
         self.estimated_slots: set[datetime] = set()
         # Alle bekende inkoopprijzen vanaf nu (ook voorbij de planhorizon) en het
@@ -386,6 +389,7 @@ class PlannerRuntime:
         self.horizon_end = None
         self.timeline = []
         self.forecast_info = None
+        self.grid_charge_reason = None
         self.estimated_slots = set()
         try:
             plan = await self._async_build_plan()
@@ -514,9 +518,24 @@ class PlannerRuntime:
             for start in starts
         ]
         params = self._battery_params()
-        return await self.hass.async_add_executor_job(
+        plan = await self.hass.async_add_executor_job(
             make_plan, slots, params, soc, now
         )
+        try:
+            self.grid_charge_reason = await self.hass.async_add_executor_job(
+                explain_grid_charge,
+                slots,
+                params,
+                soc,
+                plan,
+                now,
+                lambda m: dt_util.as_local(m).strftime("%d-%m %H:%M"),
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            # Uitleg is bijzaak: het plan zelf blijft geldig.
+            _LOGGER.exception("Uitleg netladen berekenen mislukt")
+            self.grid_charge_reason = None
+        return plan
 
     def _build_timeline(
         self, now: datetime, profile, periods

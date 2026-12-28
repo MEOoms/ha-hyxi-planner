@@ -42,6 +42,7 @@ async def async_setup_entry(
             CostSensor(runtime, "expected_savings", lambda p: p.savings),
             PlannedSocSensor(runtime),
             NextChargeSensor(runtime),
+            GridChargeReasonSensor(runtime),
             ProfileSamplesSensor(runtime),
             SavingsTodaySensor(runtime),
             SavingsTotalSensor(runtime),
@@ -105,7 +106,7 @@ class ActionSensor(PlannerEntity, SensorEntity):
 class PlanSensor(PlannerEntity, SensorEntity):
     """Het hele plan, per kwartier, als attribuut (voor het dashboard)."""
 
-    _unrecorded_attributes = frozenset({"kwartieren", "tijdlijn"})
+    _unrecorded_attributes = frozenset({"kwartieren", "tijdlijn", "netladen_uitleg"})
 
     def __init__(self, runtime: PlannerRuntime) -> None:
         super().__init__(runtime, "plan")
@@ -160,6 +161,8 @@ class PlanSensor(PlannerEntity, SensorEntity):
                 for s in plan.steps
             ],
             "restwaarde_per_kwh": round(plan.terminal_value_per_kwh, 4),
+            # Voor de pop-up van de kaart: waarom het plan uit het net laadt.
+            "netladen_uitleg": runtime.grid_charge_reason,
         }
 
 
@@ -238,6 +241,63 @@ class NextChargeSensor(PlannerEntity, SensorEntity):
             ):
                 return step.start
         return None
+
+
+class GridChargeReasonSensor(PlannerEntity, SensorEntity):
+    """Hoeveel kWh het plan uit het net wil laden, en waarom (attributen).
+
+    De attributen komen in de geschiedenis, zodat je achteraf kunt zien wat
+    de planner op elk moment dacht.
+    """
+
+    _attr_native_unit_of_measurement = "kWh"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, runtime: PlannerRuntime) -> None:
+        super().__init__(runtime, "grid_charge_reason")
+
+    @property
+    def native_value(self) -> float | None:
+        if self.runtime.plan is None:
+            return None
+        reason = self.runtime.grid_charge_reason
+        return reason["netladen_kwh"] if reason else 0.0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        reason = self.runtime.grid_charge_reason
+        if not reason:
+            return {"uitleg": "Het plan laadt niet uit het net"}
+        return {"uitleg": reason_text(reason), **reason}
+
+
+def _nl(value: float, digits: int = 1) -> str:
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
+def reason_text(r: dict[str, Any]) -> str:
+    """Korte uitleg in gewone taal."""
+    met, zonder = r["met_netladen"], r["zonder_netladen"]
+    parts = [
+        f"Laadt {_nl(r['netladen_kwh'])} kWh uit het net.",
+        f"Voordeel binnen het plan € {_nl(r['voordeel_binnen_plan_eur'], 2)},",
+        f"restwaarde € {_nl(r['voordeel_restwaarde_eur'], 2)}"
+        f" ({_nl(r['extra_restlading_kwh'])} kWh meer over aan het eind,"
+        f" à € {_nl(r['restwaarde_per_kwh'], 3)}).",
+    ]
+    if met["ontladen_naar_net_kwh"] > zonder["ontladen_naar_net_kwh"]:
+        parts.append(
+            f"Levert {_nl(met['ontladen_naar_net_kwh'])} kWh uit de batterij terug"
+            f" (zonder netladen {_nl(zonder['ontladen_naar_net_kwh'])})."
+        )
+    if met["zon_teruggeleverd_kwh"] > zonder["zon_teruggeleverd_kwh"]:
+        parts.append(
+            f"Daardoor gaat {_nl(met['zon_teruggeleverd_kwh'])} kWh zon het net op"
+            f" (zonder netladen {_nl(zonder['zon_teruggeleverd_kwh'])})."
+        )
+    return " ".join(parts)
 
 
 class ProfileSamplesSensor(PlannerEntity, SensorEntity):
